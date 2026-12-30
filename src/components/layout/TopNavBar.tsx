@@ -69,3 +69,4 @@ export const TopNavBar = memo(function TopNavBar({
     </header>
   );
 });
+

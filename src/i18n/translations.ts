@@ -492,3 +492,4 @@ export type Translations = (typeof TRANSLATIONS)[Language];
 export function getTranslations(lang: Language): Translations {
   return TRANSLATIONS[lang] ?? TRANSLATIONS.pl;
 }
+

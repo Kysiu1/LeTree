@@ -59,3 +59,4 @@ export const TodayStudyHudCard = memo(function TodayStudyHudCard({
     </section>
   );
 });
+

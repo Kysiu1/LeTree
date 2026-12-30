@@ -108,3 +108,4 @@ export const QuestsHudCard = memo(function QuestsHudCard({
     </section>
   );
 });
+
