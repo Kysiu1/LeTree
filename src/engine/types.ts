@@ -67,6 +67,12 @@ export interface LabelBox {
 
 export interface RendererSnapshot {
   biomeId: string;
+  photoBackground: HTMLImageElement | null;
+  photoDim: number;
+  photoBlur: number;
+  photoPositionX: number;
+  photoPositionY: number;
+  lightAppearance: boolean;
   sumSubBranches: boolean;
   branches: readonly Branch[];
   sessionsByBranch: Map<string, Session[]>;

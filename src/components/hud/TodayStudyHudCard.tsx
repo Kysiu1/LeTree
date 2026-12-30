@@ -1,7 +1,8 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
+import { TargetIcon } from '../../config/icons';
 import type { Translations } from '../../i18n/translations';
 import type { TodaySegment } from '../../state/useLeTreeStore';
-import type { Quest } from '../../types/domain';
+import type { Branch, Quest } from '../../types/domain';
 import { formatShort } from '../../utils/format';
 
 interface TodayStudyHudCardProps {
@@ -9,8 +10,10 @@ interface TodayStudyHudCardProps {
   totalMinutes: number;
   segments: readonly TodaySegment[];
   dailyGoal: Quest | null;
+  branches: readonly Branch[];
   onOpenDailyGoal: () => void;
   onOpenBranch: (branchId: string) => void;
+  onStartSession: (branchId: string) => void;
 }
 
 export const TodayStudyHudCard = memo(function TodayStudyHudCard({
@@ -18,21 +21,55 @@ export const TodayStudyHudCard = memo(function TodayStudyHudCard({
   totalMinutes,
   segments,
   dailyGoal,
+  branches,
   onOpenDailyGoal,
   onOpenBranch,
+  onStartSession,
 }: TodayStudyHudCardProps) {
-  const [minimized, setMinimized] = useState(false);
+  const [minimized, setMinimized] = useState(() => {
+    try {
+      return window.localStorage.getItem('letree.hud.today.minimized') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [sessionBranchId, setSessionBranchId] = useState(branches[0]?.id ?? '');
+  useEffect(() => {
+    if (!branches.some((branch) => branch.id === sessionBranchId)) {
+      setSessionBranchId(branches[0]?.id ?? '');
+    }
+  }, [branches, sessionBranchId]);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('letree.hud.today.minimized', String(minimized));
+    } catch {
+      // The panel remains usable when storage is unavailable.
+    }
+  }, [minimized]);
+  useEffect(() => {
+    const breakpoint = window.matchMedia('(max-width: 899px)');
+    const collapseForSmallScreen = () => {
+      if (breakpoint.matches) setMinimized(true);
+    };
+    collapseForSmallScreen();
+    breakpoint.addEventListener('change', collapseForSmallScreen);
+    return () => breakpoint.removeEventListener('change', collapseForSmallScreen);
+  }, []);
   const goalProgress = dailyGoal && dailyGoal.targetMinutes > 0
     ? Math.min(100, Math.round((totalMinutes / dailyGoal.targetMinutes) * 100))
     : 0;
 
   return (
-    <section className="hud-today" aria-label={t.hud.todayStudy}>
+    <section className={`hud-today ${minimized ? 'minimized' : ''}`} aria-label={t.hud.todayStudy}>
       <div className="today-header">
-        <span aria-hidden="true" />
-        <div className="today-title">
+        {minimized ? (
+          <span className="today-title">
+            {t.hud.todayStudy}: <span>+{formatShort(totalMinutes)}</span>
+          </span>
+        ) : <span aria-hidden="true" />}
+        {!minimized && <div className="today-title">
           {t.hud.todayStudy}: <span>+{formatShort(totalMinutes)}</span>
-        </div>
+        </div>}
         <button
           type="button"
           className="icon-btn hud-collapse-button"
@@ -46,7 +83,26 @@ export const TodayStudyHudCard = memo(function TodayStudyHudCard({
         </button>
       </div>
 
-      <div id="today-study-content" hidden={minimized}>
+      {!minimized && <div id="today-study-content">
+          {branches.length > 0 && (
+            <div className="today-session-start">
+              <select
+                className="select"
+                value={sessionBranchId}
+                onChange={(event) => setSessionBranchId(event.target.value)}
+                aria-label={t.focus.chooseBranch}
+              >
+                {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.title}</option>)}
+              </select>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => onStartSession(sessionBranchId)}
+              >
+                {t.focus.startSession}
+              </button>
+            </div>
+          )}
           <div className="segmented-bar">
             {totalMinutes > 0 &&
               segments.map((seg) => (
@@ -116,11 +172,17 @@ export const TodayStudyHudCard = memo(function TodayStudyHudCard({
             </div>
           </div>
         ) : (
-          <button type="button" className="placeholder-slot daily-goal-trigger" onClick={onOpenDailyGoal}>
-            {t.hud.dailyGoalPlaceholder}
+          <button
+            type="button"
+            className="icon-btn daily-goal-trigger"
+            title={t.hud.dailyGoalPlaceholder}
+            aria-label={t.hud.dailyGoalPlaceholder}
+            onClick={onOpenDailyGoal}
+          >
+            <TargetIcon width="16" height="16" />
           </button>
         )}
-      </div>
+      </div>}
     </section>
   );
 });

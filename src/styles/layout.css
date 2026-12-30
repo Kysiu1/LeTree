@@ -25,6 +25,19 @@
   z-index: 40;
   flex-shrink: 0;
 }
+:root[data-appearance-theme='warm-light'] .top-nav {
+  background: rgba(248, 246, 239, 0.88);
+  border-bottom-color: rgba(64, 75, 62, 0.14);
+}
+:root[data-appearance-theme='warm-light'] .nav-tab.active { color: var(--text); }
+:root[data-appearance-theme='warm-light'] .stats-pill {
+  border-color: rgba(64, 75, 62, 0.16);
+  background: rgba(255, 255, 255, 0.52);
+}
+:root[data-appearance-theme='warm-light'] .avatar-placeholder {
+  border-color: rgba(91, 128, 101, 0.42);
+  background: rgba(91, 128, 101, 0.1);
+}
 
 .top-nav-left {
   display: flex;
@@ -131,6 +144,12 @@
 .stats-pill-sep {
   color: rgba(255, 255, 255, 0.35);
 }
+.stats-time {
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+.stats-time:hover { color: var(--accent-primary); }
 
 .stats-rank {
   max-width: 220px;
@@ -185,9 +204,33 @@
   list-style: none;
 }
 
+.ranks-scroll {
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  padding-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent-primary, #38bdf8) rgba(11, 20, 34, 0.55);
+}
+.ranks-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.ranks-scroll::-webkit-scrollbar-track {
+  background: rgba(11, 20, 34, 0.55);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  margin: 6px;
+}
+.ranks-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--accent-primary, #38bdf8), var(--accent-secondary, #f5b942));
+  border-radius: 999px;
+  border: 2px solid rgba(11, 20, 34, 0.8);
+}
+.ranks-scroll::-webkit-scrollbar-thumb:hover {
+  filter: brightness(1.18);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+}
+
 .rank-list-item {
   display: grid;
-  grid-template-columns: 62px minmax(0, 1fr) 42px;
+  grid-template-columns: 22px 48px minmax(0, 1fr) 42px;
   align-items: center;
   gap: 8px;
   min-height: 34px;
@@ -202,6 +245,10 @@
   border-color: rgba(94, 234, 212, 0.32);
   background: rgba(94, 234, 212, 0.12);
 }
+.rank-list-item.locked { opacity: 0.56; }
+.rank-thumb { font-size: 13px; text-align: center; }
+.rank-next-progress { display: block; margin-top: 5px; color: var(--accent-alt); font-weight: 600; }
+.rank-jump { width: 100%; margin-top: 10px; }
 
 .rank-level,
 .rank-time {
@@ -209,6 +256,13 @@
   font-size: 10.5px;
   white-space: nowrap;
 }
+.rank-status {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 9px;
+}
+.rank-list-item.current .rank-status { color: var(--accent-primary); }
 
 .rank-name {
   overflow: hidden;
@@ -337,14 +391,38 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+.streak-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: 220px;
+  padding: 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  background: var(--glass-bg-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.hud-streak:hover .streak-popover,
+.hud-streak:focus-within .streak-popover,
+.hud-streak:focus .streak-popover { opacity: 1; pointer-events: auto; transform: translateY(0); }
+.streak-popover-title { margin-bottom: 8px; font-size: 12px; font-weight: 700; }
+.streak-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-bottom: 8px; }
+.streak-day { display: grid; justify-items: center; gap: 4px; color: var(--text-muted); font-size: 9px; }
+.streak-day i { width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.09); }
+.streak-day i.active { background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary)); box-shadow: 0 0 10px rgba(94,234,212,.35); }
 
 .hud-today {
   position: absolute;
-  left: 50%;
-  bottom: 22px;
+  left: 22px;
+  bottom: 174px;
   transform: translateX(-50%);
-  width: min(360px, calc(100% - 560px));
-  min-width: 260px;
+  transform: none;
+  width: 252px;
+  min-width: 0;
   z-index: 14;
   background: var(--glass-bg);
   border: 1px solid var(--border);
@@ -371,6 +449,21 @@
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+.scene-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 5px;
+  border-right: 1px solid var(--border);
+}
+.scene-control-group:last-of-type { border-right: 0; }
+.zoom-readout {
+  min-width: 38px;
+  text-align: center;
+  color: var(--text);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Right floating glass panel (shown for Branches / Quests / Bank / Options / BranchDetail) */
@@ -425,13 +518,6 @@
 .panel-body::-webkit-scrollbar-thumb { background: rgba(196, 181, 253, 0.28); border-radius: 4px; }
 
 /* Responsive adjustments */
-@media (max-width: 1080px) {
-  .hud-today {
-    bottom: 84px;
-    width: min(340px, calc(100% - 44px));
-  }
-}
-
 @media (max-width: 899px) {
   .top-nav { padding: 0 12px; gap: 10px; }
   .top-nav-left { gap: 12px; }
@@ -439,7 +525,12 @@
   .nav-tab { padding: 0 9px; font-size: 12.5px; }
   .stats-pill { padding: 3px 4px 3px 9px; font-size: 11.5px; gap: 6px; }
   .stats-rank { max-width: 110px; }
-  .hud-quests { display: none; }
+  .hud-quests {
+    top: 10px;
+    right: 10px;
+    width: min(230px, calc(100% - 20px));
+    padding: 10px;
+  }
   .hud-streak {
     right: 12px;
     bottom: 156px;
@@ -447,22 +538,45 @@
   }
   .hud-audio {
     left: 12px;
-    bottom: 66px;
-    width: calc(100% - 24px);
+    bottom: 100px;
+    width: min(252px, calc(100% - 24px));
     padding: 10px 12px;
   }
-  .hud-today { display: none; }
+  .hud-today {
+    left: 12px;
+    bottom: 160px;
+    width: min(252px, calc(100% - 24px));
+  }
+  .hud-streak {
+    right: 12px;
+    bottom: 66px;
+    width: auto;
+  }
   .scene-controls {
     left: 12px;
     right: 12px;
     bottom: 12px;
     justify-content: center;
     flex-wrap: wrap;
+    gap: 4px;
   }
   .side-panel {
     top: 8px;
     right: 8px;
     bottom: 8px;
     width: calc(100vw - 16px);
+  }
+
+  @media (max-width: 560px) {
+    .hud-today:not(.minimized) #today-study-content {
+      max-height: min(36vh, 250px);
+      overflow-y: auto;
+    }
+    .scene-controls { justify-content: flex-start; }
+    .clean-tree-btn { flex: 1; justify-content: center; }
+    .top-nav-tabs { gap: 0; }
+    .nav-tab { padding: 0 6px; font-size: 11px; }
+    .stats-pill { max-width: 56vw; overflow: hidden; }
+    .stats-rank { max-width: 76px; }
   }
 }

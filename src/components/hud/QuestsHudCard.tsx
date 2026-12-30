@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { CheckIcon, PlusIcon, TargetIcon } from '../../config/icons';
 import type { Translations } from '../../i18n/translations';
 import type { Quest } from '../../types/domain';
@@ -18,7 +18,29 @@ export const QuestsHudCard = memo(function QuestsHudCard({
   onOpenQuests,
   onAddQuest,
 }: QuestsHudCardProps) {
-  const [minimized, setMinimized] = useState(false);
+  const [minimized, setMinimized] = useState(() => {
+    try {
+      return window.localStorage.getItem('letree.hud.quests.minimized') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('letree.hud.quests.minimized', String(minimized));
+    } catch {
+      // The panel remains usable when storage is unavailable.
+    }
+  }, [minimized]);
+  useEffect(() => {
+    const breakpoint = window.matchMedia('(max-width: 899px)');
+    const collapseForSmallScreen = () => {
+      if (breakpoint.matches) setMinimized(true);
+    };
+    collapseForSmallScreen();
+    breakpoint.addEventListener('change', collapseForSmallScreen);
+    return () => breakpoint.removeEventListener('change', collapseForSmallScreen);
+  }, []);
   const topQuests = useMemo(
     () =>
       quests
@@ -32,7 +54,7 @@ export const QuestsHudCard = memo(function QuestsHudCard({
   );
 
   return (
-    <section className="hud-quests" aria-label={t.hud.questsTitle}>
+    <section className={`hud-quests ${minimized ? 'minimized' : ''}`} aria-label={t.hud.questsTitle}>
       <div className="hud-header">
         <span className="row-start">
           <TargetIcon style={{ color: 'var(--accent)' }} />
@@ -78,7 +100,7 @@ export const QuestsHudCard = memo(function QuestsHudCard({
                 key={q.id}
                 type="button"
                 className="hud-quest-row"
-                title={t.hud.openQuestList}
+                title={q.title}
                 aria-label={`${q.title}: ${t.hud.openQuestList}`}
                 onClick={onOpenQuests}
               >
@@ -88,13 +110,7 @@ export const QuestsHudCard = memo(function QuestsHudCard({
                   </span>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div
-                      style={{
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
+                      className="hud-quest-title"
                     >
                       {q.title}
                     </div>

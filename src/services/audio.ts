@@ -6,6 +6,16 @@ class AmbientAudioEngine {
   private nodes: AudioNode[] = [];
   private interval: number | null = null;
   private playing = false;
+  private volume = 35;
+
+  public getVolume(): number {
+    return this.volume;
+  }
+
+  public setVolume(value: number): void {
+    this.volume = Math.max(0, Math.min(100, Math.round(value)));
+    if (this.master) this.master.gain.setTargetAtTime((this.volume / 100) * 0.62, this.ctx?.currentTime ?? 0, 0.04);
+  }
 
   private ensure(): AudioContext | null {
     try {
@@ -16,7 +26,7 @@ class AmbientAudioEngine {
         if (!AC) return null;
         this.ctx = new AC();
         this.master = this.ctx.createGain();
-        this.master.gain.value = 0.22;
+        this.master.gain.value = (this.volume / 100) * 0.62;
         this.master.connect(this.ctx.destination);
       }
       if (this.ctx.state === 'suspended') {

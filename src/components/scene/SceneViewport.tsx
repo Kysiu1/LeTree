@@ -14,6 +14,7 @@ export interface SceneViewportHandle {
   zoomBy: (factor: number) => void;
   resize: () => void;
   triggerPulse: (branchId: string, color?: string, isQuestBurst?: boolean) => void;
+  exportPng: () => Promise<void>;
 }
 
 interface SceneViewportProps {
@@ -36,6 +37,8 @@ interface SceneViewportProps {
   onCycleLabelMode: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
+  cleanTree: boolean;
+  onToggleCleanTree: () => void;
   onSetFocusMode: (mode: SessionMode) => void;
   onToggleFocusPause: () => void;
   onFinishFocus: () => void;
@@ -63,6 +66,8 @@ export const SceneViewport = forwardRef<SceneViewportHandle, SceneViewportProps>
     onCycleLabelMode,
     onZoomIn,
     onZoomOut,
+    cleanTree,
+    onToggleCleanTree,
     onSetFocusMode,
     onToggleFocusPause,
     onFinishFocus,
@@ -103,6 +108,33 @@ export const SceneViewport = forwardRef<SceneViewportHandle, SceneViewportProps>
       resize: () => rendererRef.current?.resize(),
       triggerPulse: (branchId, color, isQuestBurst) =>
         rendererRef.current?.triggerPulse(branchId, color, isQuestBurst),
+      exportPng: () =>
+        new Promise<void>((resolve, reject) => {
+          const canvas = canvasRef.current;
+          if (!canvas) {
+            reject(new Error('Tree canvas is unavailable'));
+            return;
+          }
+          canvas.toBlob((blob) => {
+            if (!blob) {
+              reject(new Error('Could not export tree image'));
+              return;
+            }
+            try {
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = 'letree-tree.png';
+              document.body.append(link);
+              link.click();
+              link.remove();
+              window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+              resolve();
+            } catch (error) {
+              reject(error);
+            }
+          }, 'image/png');
+        }),
     }),
     [],
   );
@@ -142,6 +174,8 @@ export const SceneViewport = forwardRef<SceneViewportHandle, SceneViewportProps>
         onCycleLabelMode={onCycleLabelMode}
         onZoomIn={onZoomIn}
         onZoomOut={onZoomOut}
+        cleanTree={cleanTree}
+        onToggleCleanTree={onToggleCleanTree}
       />
     </main>
   );

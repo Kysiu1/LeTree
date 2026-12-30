@@ -23,7 +23,12 @@ export function SidePanel({
   children,
 }: SidePanelProps) {
   return (
-    <aside className={`side-panel ${open ? '' : 'closed'}`} aria-label={t.nav[activeTab]}>
+    <aside
+      className={`side-panel ${open ? '' : 'closed'}`}
+      aria-label={t.nav[activeTab]}
+      aria-hidden={!open}
+      inert={!open}
+    >
       <div className="panel-header">
         <div>
           <h2 style={{ fontSize: '16px', fontWeight: 700 }}>{t.nav[activeTab]}</h2>

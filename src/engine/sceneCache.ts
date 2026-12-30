@@ -212,8 +212,9 @@ export function getTreeCacheKey(
   biomeId: string,
   sumSubBranches: boolean,
   branches: readonly Branch[],
+  lightAppearance = false,
 ): string {
-  const parts = [biomeId, sumSubBranches ? '1' : '0'];
+  const parts = [biomeId, sumSubBranches ? '1' : '0', lightAppearance ? 'light' : 'dark'];
   for (const br of branches) {
     parts.push(`${br.id}:${br.parentId ?? ''}:${br.totalMinutes}:${br.lastSessionAt || ''}:${br.colorHex}`);
   }
@@ -311,6 +312,7 @@ export function buildTreeCache(
   branches: readonly Branch[],
   sumSubBranches: boolean,
   cacheKey: string,
+  lightAppearance = false,
 ): TreeCache {
   const ow = Math.round(WORLD_W * SCENE_CACHE_SCALE);
   const oh = Math.round(WORLD_H * SCENE_CACHE_SCALE);
@@ -346,6 +348,8 @@ export function buildTreeCache(
 
   const geometries: BranchGeometry[] = [];
   const geometryById = new Map<string, BranchGeometry>();
+  const branchRootStep =
+    mainBranches.length > 1 ? Math.min(7, 24 / (mainBranches.length - 1)) : 0;
 
   mainBranches.forEach((branch, idx) => {
     const r = mulberry32(branch.positionSeed);
@@ -359,7 +363,8 @@ export function buildTreeCache(
         ? -Math.PI / 2
         : -Math.PI / 2 - spread / 2 + (idx / (count - 1)) * spread + (r() - 0.5) * 0.12;
     const len = 365 + r() * 85;
-    const start = { x: TRUNK_X + (idx - (count - 1) / 2) * 16, y: trunkTopY + 12 };
+    const rootOffset = (idx - (count - 1) / 2) * branchRootStep;
+    const start = { x: TRUNK_X + rootOffset, y: trunkTopY + 38 };
     const end = {
       x: start.x + Math.cos(ang) * len * 1.28,
       y: start.y + Math.sin(ang) * len * 0.92,
@@ -414,7 +419,7 @@ export function buildTreeCache(
     });
   });
 
-  // Glowing flared roots sweeping gracefully into the concentric rings
+  // Glowing flared roots taper out softly into the ground glow.
   const rootRand = mulberry32(4219);
   for (let i = 0; i < 8; i++) {
     const f = i / 7;
@@ -431,37 +436,80 @@ export function buildTreeCache(
       1.8,
       b.trunkCore,
       col,
-      0.55,
+      0.38,
     );
   }
+  tc.save();
+  tc.globalCompositeOperation = 'destination-out';
+  const rootFade = tc.createLinearGradient(0, groundY - 38, 0, groundY + 28);
+  rootFade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  rootFade.addColorStop(1, 'rgba(0, 0, 0, 0.92)');
+  tc.fillStyle = rootFade;
+  tc.fillRect(TRUNK_X - 180, groundY - 38, 360, 70);
+  tc.restore();
 
-  // Luminous sculpted trunk body
-  drawLuminousBranch(
-    tc,
-    { x: TRUNK_X, y: groundY - 6 },
-    { x: TRUNK_X - 8, y: groundY - 150 },
-    { x: TRUNK_X + 6, y: trunkTopY + 130 },
-    { x: TRUNK_X, y: trunkTopY },
-    66,
-    38,
-    b.trunkCore,
-    b.trunkMid,
-    0.85,
+  // Layered trunk silhouette, translucent core, and restrained energy fibers.
+  tc.save();
+  tc.shadowColor = b.trunkGlow;
+  tc.shadowBlur = 34;
+  tc.beginPath();
+  tc.moveTo(TRUNK_X - 29, groundY - 8);
+  tc.bezierCurveTo(
+    TRUNK_X - 44,
+    groundY - 150,
+    TRUNK_X - 28,
+    trunkTopY + 116,
+    TRUNK_X - 20,
+    trunkTopY + 26,
   );
+  tc.quadraticCurveTo(TRUNK_X - 16, trunkTopY - 5, TRUNK_X, trunkTopY - 8);
+  tc.quadraticCurveTo(TRUNK_X + 16, trunkTopY - 5, TRUNK_X + 20, trunkTopY + 26);
+  tc.bezierCurveTo(
+    TRUNK_X + 28,
+    trunkTopY + 116,
+    TRUNK_X + 44,
+    groundY - 150,
+    TRUNK_X + 29,
+    groundY - 8,
+  );
+  tc.closePath();
+  const bark = tc.createLinearGradient(TRUNK_X - 36, 0, TRUNK_X + 36, 0);
+  bark.addColorStop(0, hexToRgba(b.trunkMid, 0.2));
+  bark.addColorStop(0.5, hexToRgba(b.trunkCore, 0.5));
+  bark.addColorStop(1, hexToRgba(b.trunkMid, 0.22));
+  tc.fillStyle = bark;
+  tc.fill();
+  tc.shadowBlur = 0;
 
-  // Flowing color-coded energy strands woven up the trunk into each main branch
+  const core = tc.createLinearGradient(TRUNK_X, groundY, TRUNK_X, trunkTopY);
+  core.addColorStop(0, hexToRgba(b.trunkCore, 0.08));
+  core.addColorStop(0.52, hexToRgba(b.trunkCore, 0.28));
+  core.addColorStop(1, hexToRgba(b.trunkCore, 0.4));
+  tc.globalCompositeOperation = 'lighter';
+  tc.fillStyle = core;
+  tc.beginPath();
+  tc.moveTo(TRUNK_X - 12, groundY - 14);
+  tc.bezierCurveTo(TRUNK_X - 18, groundY - 150, TRUNK_X - 10, trunkTopY + 90, TRUNK_X - 7, trunkTopY + 15);
+  tc.quadraticCurveTo(TRUNK_X, trunkTopY + 2, TRUNK_X + 7, trunkTopY + 15);
+  tc.bezierCurveTo(TRUNK_X + 10, trunkTopY + 90, TRUNK_X + 18, groundY - 150, TRUNK_X + 12, groundY - 14);
+  tc.closePath();
+  tc.fill();
+  tc.restore();
+
+  // Color-coded strands continue from the trunk into each main branch.
   mainBranches.forEach((branch, idx) => {
     const count = Math.max(1, mainBranches.length);
-    const offset = (idx - (count - 1) / 2) * 14;
-    const alpha = isBranchDormant(branch, branches, sumSubBranches) ? 0.38 : 0.82;
+    const offset = (idx - (count - 1) / 2) * branchRootStep;
+    const active = branch.totalMinutes > 0;
+    const alpha = isBranchDormant(branch, branches, sumSubBranches) ? 0.18 : active ? 0.48 : 0.24;
     drawLuminousBranch(
       tc,
       { x: TRUNK_X + offset * 2.1, y: groundY - 8 },
       { x: TRUNK_X + offset * 0.7, y: groundY - 140 },
       { x: TRUNK_X + offset * 1.1, y: trunkTopY + 115 },
-      { x: TRUNK_X + offset * 1.15, y: trunkTopY + 12 },
-      11,
-      9,
+      { x: TRUNK_X + offset, y: trunkTopY + 38 },
+      active ? 6.5 : 4.5,
+      active ? 4.5 : 2,
       b.trunkCore,
       branch.colorHex,
       alpha,
@@ -493,10 +541,14 @@ export function buildTreeCache(
   // Draw all user branches, sub-branches, fine procedural twigs & luminous almond leaves
   for (const g of geometries) {
     const isSub = g.branch.parentId !== null;
-    const alpha = g.dormant ? 0.36 : 0.95;
+    const growth = Math.max(0.24, Math.min(1, Math.sqrt(Math.max(0, g.eff) / 600)));
+    const alpha = g.dormant ? 0.2 : g.eff > 0 ? 0.34 + growth * 0.58 : 0.15;
     const col = g.dormant ? '#9486b8' : g.branch.colorHex;
-    const wStart = (isSub ? 9.5 : 19) * g.epoch.thicknessFactor;
-    const wEnd = isSub ? 2.1 : 3.6;
+    const wStart =
+      (g.eff > 0
+        ? isSub ? 3.5 + growth * 6 : 8 + growth * 17
+        : isSub ? 2.2 + growth : 4.5 + growth * 2.5) * g.epoch.thicknessFactor;
+    const wEnd = g.eff > 0 ? isSub ? 1.2 + growth : 1.5 + growth * 2.2 : 0.8;
 
     drawLuminousBranch(tc, g.start, g.cp1, g.cp2, g.end, wStart, wEnd, b.trunkCore, col, alpha);
 
@@ -523,7 +575,7 @@ export function buildTreeCache(
 
     // Fine glowing twig forks & leaf petals along each branch
     const twigRand = mulberry32(g.branch.positionSeed + 911);
-    const twigCount = isSub ? 5 : 10;
+    const twigCount = g.eff > 0 ? (isSub ? 5 : 10) : isSub ? 1 : 3;
     for (let i = 0; i < twigCount; i++) {
       const u = 0.32 + (i / Math.max(1, twigCount - 1)) * 0.66;
       const pt = evalCubic(g.start, g.cp1, g.cp2, g.end, u);
@@ -601,9 +653,20 @@ export function buildTreeCache(
     drawGlowingLeaf(tc, g.end.x, g.end.y, tipAng + 0.65, isSub ? 19 : 24, col, alpha * 0.9);
   }
 
+  let renderedCanvas = canvas;
+  if (lightAppearance) {
+    const colorAdjustedCanvas = document.createElement('canvas');
+    colorAdjustedCanvas.width = canvas.width;
+    colorAdjustedCanvas.height = canvas.height;
+    const colorContext = colorAdjustedCanvas.getContext('2d')!;
+    colorContext.filter = 'saturate(1.8) contrast(1.28) brightness(0.66)';
+    colorContext.drawImage(canvas, 0, 0);
+    renderedCanvas = colorAdjustedCanvas;
+  }
+
   return {
     key: cacheKey,
-    canvas,
+    canvas: renderedCanvas,
     geometries,
     geometryById,
   };

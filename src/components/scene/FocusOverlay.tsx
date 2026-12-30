@@ -29,6 +29,10 @@ export const FocusOverlay = memo(function FocusOverlay({
     ['deep', t.focus.deep],
     ['stopwatch', t.focus.stopwatch],
   ];
+  const phaseLimit =
+    focus.mode === 'pomodoro' ? (focus.phase === 'focus' ? 25 : 5) * 60 :
+      focus.mode === 'deep' ? (focus.phase === 'focus' ? 50 : 10) * 60 : 0;
+  const displayedSeconds = phaseLimit > 0 ? phaseLimit - focus.phaseElapsedSec : focus.elapsedSec;
 
   return (
     <div className="focus-overlay">
@@ -51,7 +55,8 @@ export const FocusOverlay = memo(function FocusOverlay({
           </button>
         ))}
       </div>
-      <div className="focus-clock">{formatClock(focus.elapsedSec)}</div>
+      {phaseLimit > 0 && <div className="muted">{focus.phase === 'focus' ? t.focus.workPhase : t.focus.breakPhase}</div>}
+      <div className="focus-clock">{formatClock(displayedSeconds)}</div>
       <div className="muted">{t.focus.hint}</div>
       <div className="row-start" style={{ gap: '12px' }}>
         <button type="button" className="btn-secondary" onClick={onTogglePause}>

@@ -287,9 +287,20 @@ export class LeTreeRenderer {
     if (!this.bgCache || this.bgCache.biomeId !== biome.id) {
       this.bgCache = buildBackgroundCache(biome);
     }
-    const key = getTreeCacheKey(biome.id, this.snapshot.sumSubBranches, this.snapshot.branches);
+    const key = getTreeCacheKey(
+      biome.id,
+      this.snapshot.sumSubBranches,
+      this.snapshot.branches,
+      this.snapshot.lightAppearance,
+    );
     if (!this.treeCache || this.treeCache.key !== key) {
-      this.treeCache = buildTreeCache(biome, this.snapshot.branches, this.snapshot.sumSubBranches, key);
+      this.treeCache = buildTreeCache(
+        biome,
+        this.snapshot.branches,
+        this.snapshot.sumSubBranches,
+        key,
+        this.snapshot.lightAppearance,
+      );
     }
   }
 
@@ -323,6 +334,21 @@ export class LeTreeRenderer {
 
     ctx.fillStyle = b.bgTop;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
+    if (this.snapshot.photoBackground) {
+      const image = this.snapshot.photoBackground;
+      const scale = Math.max(this.viewW / image.naturalWidth, this.viewH / image.naturalHeight) * 1.04;
+      const width = image.naturalWidth * scale;
+      const height = image.naturalHeight * scale;
+      const x = -(width - this.viewW) * (this.snapshot.photoPositionX / 100);
+      const y = -(height - this.viewH) * (this.snapshot.photoPositionY / 100);
+      ctx.save();
+      ctx.filter = this.snapshot.photoBlur > 0 ? `blur(${this.snapshot.photoBlur}px)` : 'none';
+      ctx.drawImage(image, x, y, width, height);
+      ctx.filter = 'none';
+      ctx.fillStyle = `rgba(0, 0, 0, ${this.snapshot.photoDim / 100})`;
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(this.viewW / 2, this.viewH / 2);
@@ -330,7 +356,11 @@ export class LeTreeRenderer {
     ctx.translate(-this.cam.x, -this.cam.y);
 
     // Baked cosmic backdrop with orbital arcs and ground ripples
+    ctx.globalAlpha = this.snapshot.photoBackground
+      ? this.snapshot.lightAppearance ? 0.1 : 0.46
+      : 1;
     ctx.drawImage(bgCache.canvas, 0, 0, WORLD_W, WORLD_H);
+    ctx.globalAlpha = 1;
 
     // Soft twinkling background dust
     ctx.fillStyle = '#e9d5ff';
@@ -356,8 +386,20 @@ export class LeTreeRenderer {
     ctx.stroke();
     ctx.restore();
 
-    // Baked luminous tree
+    // Keep tree colors tied to the biome and branches; light appearance only softens the backdrop.
     ctx.drawImage(treeCache.canvas, 0, 0, WORLD_W, WORLD_H);
+
+    // Slow breathing bloom around the trunk keeps the core luminous without washing it out.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = this.snapshot.lightAppearance ? 0.35 : 1;
+    const trunkBloom = ctx.createRadialGradient(TRUNK_X, 790, 12, TRUNK_X, 790, 145);
+    trunkBloom.addColorStop(0, `rgba(255,255,255,${0.018 + (Math.sin(t * 0.45) + 1) * 0.012})`);
+    trunkBloom.addColorStop(0.38, b.trunkGlow);
+    trunkBloom.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = trunkBloom;
+    ctx.fillRect(TRUNK_X - 150, 640, 300, 330);
+    ctx.restore();
 
     const targets: InspectedNode[] = [];
     const {
@@ -480,6 +522,31 @@ export class LeTreeRenderer {
           ctx.restore();
 
           targets.push({ type: 'fruit', x: fx, y: fy, r: 26, data: fr });
+        }
+
+        const activeToday = sessionsByBranch.get(g.branch.id)?.some((session) => {
+          const startedAt = new Date(session.startedAt);
+          const now = new Date();
+          return (
+            session.durationMinutes > 0 &&
+            startedAt.getFullYear() === now.getFullYear() &&
+            startedAt.getMonth() === now.getMonth() &&
+            startedAt.getDate() === now.getDate()
+          );
+        });
+        if (activeToday) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let spark = 0; spark < 2; spark++) {
+            const progress = (t * 0.055 + spark * 0.5) % 1;
+            const point = evalCubic(g.start, g.cp1, g.cp2, g.end, progress);
+            ctx.globalAlpha = 0.34 + 0.28 * Math.sin(t * 2 + spark);
+            ctx.fillStyle = g.branch.colorHex;
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
         }
       }
     }

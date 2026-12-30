@@ -4,6 +4,7 @@ import type { Translations } from '../../i18n/translations';
 import type { Language, NavTab } from '../../types/domain';
 import {
   formatExperience,
+  formatShort,
   getPlayerLevel,
   getPlayerRank,
   getPlayerRankThreshold,
@@ -95,9 +96,24 @@ export const TopNavBar = memo(function TopNavBar({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const rankPickerRef = useRef<HTMLDivElement>(null);
   const [rankListOpen, setRankListOpen] = useState(false);
+  const [timeAsHours, setTimeAsHours] = useState(() => {
+    try {
+      return window.localStorage.getItem('letree.stats.timeAsHours') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const rank = getPlayerRank(experiencePoints, language);
   const level = getPlayerLevel(experiencePoints);
   const ranks = getPlayerRanks(language);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('letree.stats.timeAsHours', String(timeAsHours));
+    } catch {
+      // The display preference is optional.
+    }
+  }, [timeAsHours]);
 
   useEffect(() => {
     if (!rankListOpen) return;
@@ -168,9 +184,15 @@ export const TopNavBar = memo(function TopNavBar({
           <span className="stats-pill-icon">
             <ClockIcon width="14" height="14" />
           </span>
-          <span>
-            {Math.round(totalMinutes)} {t.stats.minutesShort}
-          </span>
+          <button
+            type="button"
+            className="stats-time"
+            title={t.stats.toggleTimeFormat}
+            aria-label={t.stats.toggleTimeFormat}
+            onClick={() => setTimeAsHours((value) => !value)}
+          >
+            {timeAsHours ? formatShort(totalMinutes) : `${Math.round(totalMinutes)} ${t.stats.minutesShort}`}
+          </button>
           <span className="stats-pill-sep">·</span>
           <span title={t.stats.experience}>{formatExperience(experiencePoints)} {t.stats.experienceShort}</span>
           <span className="stats-pill-sep">·</span>
@@ -193,20 +215,37 @@ export const TopNavBar = memo(function TopNavBar({
                 aria-label={t.stats.rankProgression}
               >
                 <div className="rank-popover-heading">{t.stats.rankProgression}</div>
-                <div className="rank-popover-caption">{t.stats.rankStudyTime}</div>
-                <ol className="rank-list" id="player-rank-list">
+                <div className="rank-popover-caption">
+                  {t.stats.rankStudyTime} · {t.stats.expRule}
+                  {level < ranks.length && (
+                    <span className="rank-next-progress">
+                      {formatExperience(Math.max(0, experiencePoints - getPlayerRankThreshold(level - 1)))}
+                      {' / '}
+                      {getPlayerRankThreshold(level) - getPlayerRankThreshold(level - 1)} {t.stats.experienceShort}
+                    </span>
+                  )}
+                </div>
+                <ol className="rank-list ranks-scroll" id="player-rank-list">
                   {ranks.map((name, index) => {
                     const isCurrent = index + 1 === level;
+                    const unlocked = experiencePoints >= getPlayerRankThreshold(index);
                     return (
                       <li
                         key={name}
-                        className={`rank-list-item ${isCurrent ? 'current' : ''}`}
+                        className={`rank-list-item ${isCurrent ? 'current' : ''} ${unlocked ? 'unlocked' : 'locked'}`}
                         aria-current={isCurrent ? 'step' : undefined}
+                        title={`${t.stats.level} ${index + 1}: ${getPlayerRankThreshold(index)} ${t.stats.experienceShort}`}
                       >
+                        <span className="rank-thumb" aria-hidden="true">{isCurrent ? '🌳' : unlocked ? '🌱' : '🔒'}</span>
                         <span className="rank-level">
                           {t.stats.level} {index + 1}
                         </span>
-                        <span className="rank-name">{name}</span>
+                        <span className="rank-name">
+                          {name}
+                          <small className="rank-status">
+                            {isCurrent ? t.stats.rankCurrent : unlocked ? t.stats.rankUnlocked : t.stats.rankLocked}
+                          </small>
+                        </span>
                         <span className="rank-time">
                           {getPlayerRankThreshold(index)} {t.stats.experienceShort}
                         </span>
@@ -214,6 +253,13 @@ export const TopNavBar = memo(function TopNavBar({
                     );
                   })}
                 </ol>
+                <button
+                  type="button"
+                  className="btn-secondary rank-jump"
+                  onClick={() => document.querySelector('#player-rank-list [aria-current="step"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                >
+                  {t.stats.myRank}
+                </button>
               </section>
             )}
           </div>

@@ -18,9 +18,11 @@ import { QuestsTab } from './components/panel/QuestsTab';
 import { SidePanel } from './components/panel/SidePanel';
 import { SceneViewport, type SceneViewportHandle } from './components/scene/SceneViewport';
 import { useFocusTimer } from './hooks/useFocusTimer';
+import { useAppearance } from './hooks/useAppearance';
 import { useToast } from './hooks/useToast';
 import { getTranslations } from './i18n/translations';
 import { audioEngine } from './services/audio';
+import { BIOMES } from './config/biomes';
 import { createDemoState, createEmptyState } from './services/seedData';
 import { exportStateJson, normalizeState } from './services/storage';
 import { useLeTreeStore } from './state/useLeTreeStore';
@@ -57,6 +59,12 @@ type ActiveModal =
 
 export function App() {
   const { state, dispatch, derived, stateRef } = useLeTreeStore();
+  const { settings: appearance, photo: photoBackground, hasCustomPhoto, lightTheme, error: appearanceError, updateSettings, selectPhoto, selectPreset, reset: resetAppearance } =
+    useAppearance(
+      BIOMES[state.activeBiomeId].uiAccent,
+      BIOMES[state.activeBiomeId].uiAccentAlt,
+      BIOMES[state.activeBiomeId].bgTop,
+    );
   const { message: toastMessage, showToast } = useToast();
   const { focus, start: startFocusTimer, setMode: setFocusMode, togglePause, stop: stopFocusTimer } =
     useFocusTimer();
@@ -75,6 +83,14 @@ export function App() {
   const [viewingBranchDetail, setViewingBranchDetail] = useState(false);
   const [zoomLevel, setZoomLevel] = useState<ZoomLevel>('macro');
   const [labelMode, setLabelMode] = useState<LabelMode>('main');
+  const [cleanTree, setCleanTree] = useState(false);
+  const [audioVolume, setAudioVolume] = useState(() => {
+    try {
+      return Number(window.localStorage.getItem('letree.audio.volume')) || 35;
+    } catch {
+      return 35;
+    }
+  });
   const [inspectedNode, setInspectedNode] = useState<InspectedNode | null>(null);
   const [modal, setModal] = useState<ActiveModal>(null);
 
@@ -96,6 +112,7 @@ export function App() {
       if (e.key !== 'Escape') return;
       if (modal) setModal(null);
       else if (inspectedNode) setInspectedNode(null);
+      else if (cleanTree) setCleanTree(false);
       else if (panelOpen) setActiveNav('tree');
       else if (zoomLevel !== 'macro') {
         setZoomLevel('macro');
@@ -104,11 +121,33 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modal, inspectedNode, panelOpen, zoomLevel]);
+  }, [modal, inspectedNode, cleanTree, panelOpen, zoomLevel]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'f' || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(target.tagName))) {
+        return;
+      }
+      setCleanTree((value) => !value);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     dispatch({ type: 'SYNC_DAILY_PROGRESS', now: new Date().toISOString() });
   }, [dispatch, state.sessions, state.quests]);
+
+  useEffect(() => {
+    audioEngine.setVolume(audioVolume);
+    try {
+      window.localStorage.setItem('letree.audio.volume', String(audioVolume));
+    } catch {
+      // Audio remains usable if browser storage is unavailable.
+    }
+  }, [audioVolume]);
 
   useEffect(() => {
     let timerId: number;
@@ -128,6 +167,12 @@ export function App() {
   const rendererSnapshot = useMemo(
     () => ({
       biomeId: state.activeBiomeId,
+      photoBackground,
+      photoDim: appearance.dim,
+      photoBlur: appearance.blur,
+      photoPositionX: appearance.photoPositionX,
+      photoPositionY: appearance.photoPositionY,
+      lightAppearance: lightTheme,
       sumSubBranches: state.sumSubBranches,
       branches: state.branches,
       sessionsByBranch: derived.sessionsByBranch,
@@ -140,6 +185,12 @@ export function App() {
     }),
     [
       state.activeBiomeId,
+      photoBackground,
+      appearance.dim,
+      appearance.blur,
+      appearance.photoPositionX,
+      appearance.photoPositionY,
+      lightTheme,
       state.sumSubBranches,
       state.branches,
       derived.sessionsByBranch,
@@ -451,6 +502,13 @@ export function App() {
     });
   }, [addStudyMinutes, stopFocusTimer]);
 
+  const handleStartFocus = useCallback((branchId: string) => {
+    setActiveNav('tree');
+    setViewingBranchDetail(false);
+    setCleanTree(false);
+    startFocusTimer(branchId);
+  }, [startFocusTimer]);
+
   const handleSetZoom = useCallback(
     (level: ZoomLevel) => {
       setZoomLevel(level);
@@ -486,6 +544,30 @@ export function App() {
 
   const handleProfileImageError = useCallback(() => {
     showToast(tRef.current.stats.profilePhotoError);
+  }, [showToast]);
+
+  const handleSelectBackground = useCallback(
+    async (file: File) => {
+      await selectPhoto(file);
+      showToast(tRef.current.options.photoSaved);
+    },
+    [selectPhoto, showToast],
+  );
+
+  const handleResetAppearance = useCallback(async () => {
+    await resetAppearance();
+    showToast(tRef.current.options.appearanceReset);
+  }, [resetAppearance, showToast]);
+
+  const handleExportTreePng = useCallback(async () => {
+    try {
+      const scene = sceneRef.current;
+      if (!scene) throw new Error('Tree canvas is unavailable');
+      await scene.exportPng();
+      showToast(tRef.current.options.treePngExported);
+    } catch {
+      showToast(tRef.current.options.treePngExportError);
+    }
   }, [showToast]);
 
   const handleOpenQuestModal = useCallback(
@@ -598,13 +680,20 @@ export function App() {
           onCycleLabelMode={handleCycleLabelMode}
           onZoomIn={() => sceneRef.current?.zoomBy(1.18)}
           onZoomOut={() => sceneRef.current?.zoomBy(0.84)}
+          cleanTree={cleanTree}
+          onToggleCleanTree={() => setCleanTree((value) => !value)}
           onSetFocusMode={setFocusMode}
           onToggleFocusPause={togglePause}
           onFinishFocus={handleFinishFocus}
         >
-          {!panelOpen && !focus.active && (
+          {!panelOpen && !focus.active && !cleanTree && (
             <>
-              <StreakHudCard t={t} streakDays={state.streakDays} />
+              <StreakHudCard
+                t={t}
+                streakDays={state.streakDays}
+                sessions={state.sessions}
+                quests={state.quests}
+              />
               <QuestsHudCard
                 t={t}
                 quests={state.quests}
@@ -615,6 +704,8 @@ export function App() {
                 t={t}
                 soundEnabled={state.soundEnabled}
                 activeSoundscapeId={state.activeSoundscapeId}
+                volumePercent={audioVolume}
+                onSetVolume={setAudioVolume}
                 onToggleSound={handleToggleSound}
                 onCycleSoundscape={handleCycleSoundscape}
               />
@@ -623,8 +714,10 @@ export function App() {
                 totalMinutes={derived.todayTotalMinutes}
                 segments={derived.todaySegments}
                 dailyGoal={dailyGoalQuest}
+                branches={state.branches}
                 onOpenDailyGoal={() => setModal({ type: 'dailyGoal' })}
                 onOpenBranch={(id) => openBranchDetail(id, true)}
+                onStartSession={handleStartFocus}
               />
             </>
           )}
@@ -632,7 +725,7 @@ export function App() {
 
         <SidePanel
           t={t}
-          open={panelOpen}
+          open={panelOpen && !cleanTree}
           activeTab={activePanelTab}
           readyFruitsCount={derived.readyFruitsCount}
           activeQuestsCount={derived.activeQuestsCount}
@@ -650,7 +743,7 @@ export function App() {
                 sumSubBranches={state.sumSubBranches}
                 onBack={() => setViewingBranchDetail(false)}
                 onUpdateNextStep={handleUpdateNextStep}
-                onStartFocus={startFocusTimer}
+                onStartFocus={handleStartFocus}
                 onOpenOffline={(branchId) => setModal({ type: 'offline', branchId })}
                 onAddQuest={(branchId) => handleOpenQuestModal(branchId, null)}
                 onEditQuest={(quest) => handleOpenQuestModal(quest.branchId, quest)}
@@ -717,6 +810,14 @@ export function App() {
               activeSoundscapeId={state.activeSoundscapeId}
               sumSubBranches={state.sumSubBranches}
               branches={state.branches}
+              appearance={appearance}
+              backgroundImage={photoBackground}
+              hasCustomPhoto={hasCustomPhoto}
+              appearanceError={appearanceError}
+              onUpdateAppearance={updateSettings}
+              onSelectBackground={handleSelectBackground}
+              onSelectPreset={selectPreset}
+              onResetAppearance={handleResetAppearance}
               onSetLanguage={handleSetLanguage}
               onSetSoundEnabled={handleSetSoundEnabled}
               onSetSoundscape={handleSetSoundscape}
@@ -726,6 +827,7 @@ export function App() {
                 showToast(tRef.current.toasts.exported);
               }}
               onImportJson={handleImportJson}
+              onExportTreePng={handleExportTreePng}
               onLoadDemo={() => {
                 dispatch({ type: 'REPLACE_STATE', state: createDemoState() });
                 setSelectedBranchId(null);

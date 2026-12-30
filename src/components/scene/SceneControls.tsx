@@ -12,6 +12,8 @@ interface SceneControlsProps {
   onCycleLabelMode: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
+  cleanTree: boolean;
+  onToggleCleanTree: () => void;
 }
 
 export const SceneControls = memo(function SceneControls({
@@ -23,6 +25,8 @@ export const SceneControls = memo(function SceneControls({
   onCycleLabelMode,
   onZoomIn,
   onZoomOut,
+  cleanTree,
+  onToggleCleanTree,
 }: SceneControlsProps) {
   const presets: ReadonlyArray<readonly [ZoomLevel, string]> = [
     ['macro', t.scene.macro],
@@ -35,27 +39,40 @@ export const SceneControls = memo(function SceneControls({
 
   return (
     <div className="scene-controls">
-      {presets.map(([level, label]) => (
-        <button
-          key={level}
-          type="button"
-          className={`pill-btn ${zoomLevel === level ? 'active' : ''}`}
-          onClick={() => onSetZoom(level)}
-        >
-          {label}
+      <div className="scene-control-group" aria-label={t.scene.detailLevel}>
+        {presets.map(([level, label]) => (
+          <button
+            key={level}
+            type="button"
+            className={`pill-btn ${zoomLevel === level ? 'active' : ''}`}
+            onClick={() => onSetZoom(level)}
+            title={t.scene.detailLevel}
+          >
+            {label}
+          </button>
+        ))}
+        <button type="button" className="pill-btn" title={t.scene.labelsTitle} onClick={onCycleLabelMode}>
+          {labelText}
         </button>
-      ))}
-      <button type="button" className="pill-btn" title={t.scene.wholeTitle} onClick={onResetView}>
-        {t.scene.whole}
-      </button>
-      <button type="button" className="pill-btn" title={t.scene.labelsTitle} onClick={onCycleLabelMode}>
-        {labelText}
-      </button>
-      <button type="button" className="icon-btn" title={t.scene.zoomIn} aria-label={t.scene.zoomIn} onClick={onZoomIn}>
-        <PlusIcon width="15" height="15" />
-      </button>
-      <button type="button" className="icon-btn" title={t.scene.zoomOut} aria-label={t.scene.zoomOut} onClick={onZoomOut}>
-        <MinusIcon width="15" height="15" />
+      </div>
+      <div className="scene-control-group scene-zoom-group" aria-label={t.scene.zoomLabel}>
+        <button type="button" className="icon-btn" title={t.scene.zoomOut} aria-label={t.scene.zoomOut} onClick={onZoomOut}>
+          <MinusIcon width="15" height="15" />
+        </button>
+        <button type="button" className="zoom-readout" title={t.scene.wholeTitle} onClick={onResetView}>100%</button>
+        <button type="button" className="icon-btn" title={t.scene.zoomIn} aria-label={t.scene.zoomIn} onClick={onZoomIn}>
+          <PlusIcon width="15" height="15" />
+        </button>
+        <button type="button" className="pill-btn" title={t.scene.wholeTitle} onClick={onResetView}>{t.scene.center}</button>
+      </div>
+      <button
+        type="button"
+        className={`pill-btn clean-tree-btn ${cleanTree ? 'active' : ''}`}
+        title={`${t.scene.cleanTree} (F)`}
+        aria-pressed={cleanTree}
+        onClick={onToggleCleanTree}
+      >
+        {cleanTree ? t.scene.showPanels : t.scene.cleanTree}
       </button>
     </div>
   );
