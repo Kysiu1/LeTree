@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { CheckIcon, PlusIcon, TargetIcon } from '../../config/icons';
 import type { Translations } from '../../i18n/translations';
 import type { Quest } from '../../types/domain';
@@ -18,6 +18,7 @@ export const QuestsHudCard = memo(function QuestsHudCard({
   onOpenQuests,
   onAddQuest,
 }: QuestsHudCardProps) {
+  const [minimized, setMinimized] = useState(false);
   const topQuests = useMemo(
     () =>
       quests
@@ -32,15 +33,25 @@ export const QuestsHudCard = memo(function QuestsHudCard({
 
   return (
     <section className="hud-quests" aria-label={t.hud.questsTitle}>
-      <button type="button" className="hud-header" onClick={onOpenQuests}>
+      <div className="hud-header">
         <span className="row-start">
           <TargetIcon style={{ color: 'var(--accent)' }} />
           <span>{t.hud.questsTitle}</span>
         </span>
-        <span className="small muted">→</span>
-      </button>
+        <button
+          type="button"
+          className="icon-btn hud-collapse-button"
+          title={minimized ? t.hud.expandCard : t.hud.minimizeCard}
+          aria-label={minimized ? t.hud.expandCard : t.hud.minimizeCard}
+          aria-expanded={!minimized}
+          aria-controls="quests-hud-content"
+          onClick={() => setMinimized((value) => !value)}
+        >
+          {minimized ? '+' : '−'}
+        </button>
+      </div>
 
-      {topQuests.length === 0 ? (
+      <div id="quests-hud-content" hidden={minimized}>{topQuests.length === 0 ? (
         <div className="stack-sm">
           <div className="muted small" style={{ textAlign: 'center', padding: '6px 0' }}>
             {t.hud.noActiveQuests}
@@ -63,7 +74,14 @@ export const QuestsHudCard = memo(function QuestsHudCard({
                 : 0;
             const ready = q.targetMinutes > 0 && q.progressMinutes >= q.targetMinutes;
             return (
-              <button key={q.id} type="button" className="hud-quest-row" onClick={onOpenQuests}>
+              <button
+                key={q.id}
+                type="button"
+                className="hud-quest-row"
+                title={t.hud.openQuestList}
+                aria-label={`${q.title}: ${t.hud.openQuestList}`}
+                onClick={onOpenQuests}
+              >
                 <div className="row-start" style={{ alignItems: 'center' }}>
                   <span className="hud-quest-icon">
                     {ready ? <CheckIcon width="14" height="14" /> : <TargetIcon width="14" height="14" />}
@@ -93,6 +111,7 @@ export const QuestsHudCard = memo(function QuestsHudCard({
                       )}
                     </div>
                   </div>
+                  <span className="small muted" aria-hidden="true">→</span>
                 </div>
                 {q.targetMinutes > 0 && (
                   <ProgressBar
@@ -104,7 +123,7 @@ export const QuestsHudCard = memo(function QuestsHudCard({
             );
           })}
         </div>
-      )}
+      )}</div>
     </section>
   );
 });

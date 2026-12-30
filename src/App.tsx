@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toast } from './components/common/Toast';
 import { AudioHudCard } from './components/hud/AudioHudCard';
 import { QuestsHudCard } from './components/hud/QuestsHudCard';
+import { StreakHudCard } from './components/hud/StreakHudCard';
 import { TodayStudyHudCard } from './components/hud/TodayStudyHudCard';
 import { TopNavBar } from './components/layout/TopNavBar';
+import { DailyGoalModal } from './components/modals/DailyGoalModal';
 import { NewBranchModal } from './components/modals/NewBranchModal';
 import { OfflineModal } from './components/modals/OfflineModal';
 import { QuestModal } from './components/modals/QuestModal';
@@ -40,7 +42,7 @@ import type {
   ZoomLevel,
 } from './types/domain';
 import { getEffectiveMinutes, syncFruitsForBranch } from './utils/branchMetrics';
-import { daysAgoIso } from './utils/format';
+import { daysAgoIso, getLocalDateKey } from './utils/format';
 import { genId } from './utils/random';
 
 const SOUNDSCAPE_ORDER: readonly SoundscapeId[] = ['sound_cosmic', 'sound_drops', 'sound_resonance'];
@@ -48,7 +50,8 @@ const SOUNDSCAPE_ORDER: readonly SoundscapeId[] = ['sound_cosmic', 'sound_drops'
 type ActiveModal =
   | { type: 'newBranch'; parentId: string | null }
   | { type: 'offline'; branchId: string }
-  | { type: 'quest'; presetBranchId: string | null; existingQuest: Quest | null }
+  | { type: 'quest'; presetBranchId: string | null; existingQuest: Quest | null; forDailyGoal?: boolean }
+  | { type: 'dailyGoal' }
   | { type: 'summary'; branchId: string; minutes: number; newFruits: Fruit[] }
   | null;
 
@@ -77,6 +80,15 @@ export function App() {
 
   const panelOpen = activeNav !== 'tree';
   const activePanelTab: PanelTab = activeNav === 'tree' ? 'branches' : activeNav;
+  const todayKey = getLocalDateKey();
+  const dailyGoalQuest =
+    state.dailyGoal?.dayKey === todayKey
+      ? state.quests.find(
+          (quest) =>
+            quest.id === state.dailyGoal?.questId && quest.targetMinutes > 0,
+        ) ?? null
+      : null;
+  const hasRandomDailyGoalQuest = state.quests.some((quest) => !quest.completed && quest.targetMinutes > 0);
 
   // Escape key hierarchy: modal -> popover -> drawer -> zoom reset
   useEffect(() => {
@@ -93,6 +105,25 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [modal, inspectedNode, panelOpen, zoomLevel]);
+
+  useEffect(() => {
+    dispatch({ type: 'SYNC_DAILY_PROGRESS', now: new Date().toISOString() });
+  }, [dispatch, state.sessions, state.quests]);
+
+  useEffect(() => {
+    let timerId: number;
+    const scheduleNextDayCheck = () => {
+      const nextDay = new Date();
+      nextDay.setHours(24, 0, 0, 100);
+      timerId = window.setTimeout(() => {
+        dispatch({ type: 'SYNC_DAILY_PROGRESS', now: new Date().toISOString() });
+        scheduleNextDayCheck();
+      }, nextDay.getTime() - Date.now());
+    };
+
+    scheduleNextDayCheck();
+    return () => window.clearTimeout(timerId);
+  }, [dispatch]);
 
   const rendererSnapshot = useMemo(
     () => ({
@@ -237,16 +268,34 @@ export function App() {
       priority: QuestPriority;
       rewardLabel: string;
     }) => {
+      const isDailyGoal = modal?.type === 'quest' && modal.forDailyGoal;
+      if (isDailyGoal && payload.targetMinutes <= 0) {
+        showToast(tRef.current.toasts.dailyGoalTimeRequired);
+        return;
+      }
+      const questId = payload.existingId ?? genId('q');
       dispatch({
         type: 'SAVE_QUEST',
         ...payload,
-        id: payload.existingId ?? genId('q'),
+        id: questId,
         now: new Date().toISOString(),
       });
+      if (isDailyGoal) {
+        dispatch({
+          type: 'SET_DAILY_GOAL',
+          dailyGoal: { dayKey: getLocalDateKey(), questId },
+        });
+      }
       setModal(null);
-      showToast(payload.existingId ? tRef.current.toasts.questUpdated : tRef.current.toasts.questAdded);
+      showToast(
+        isDailyGoal
+          ? tRef.current.toasts.dailyGoalSet(payload.title)
+          : payload.existingId
+            ? tRef.current.toasts.questUpdated
+            : tRef.current.toasts.questAdded,
+      );
     },
-    [dispatch, showToast],
+    [dispatch, modal, showToast],
   );
 
   const handleDeleteQuest = useCallback(
@@ -427,16 +476,46 @@ export function App() {
     if (tab === 'branches') setViewingBranchDetail(false);
   }, []);
 
+  const handleSetProfileImage = useCallback(
+    (profileImage: string) => {
+      dispatch({ type: 'SET_PROFILE_IMAGE', profileImage });
+      showToast(tRef.current.stats.profilePhotoSaved);
+    },
+    [dispatch, showToast],
+  );
+
+  const handleProfileImageError = useCallback(() => {
+    showToast(tRef.current.stats.profilePhotoError);
+  }, [showToast]);
+
   const handleOpenQuestModal = useCallback(
-    (presetBranchId: string | null, existingQuest: Quest | null) => {
+    (presetBranchId: string | null, existingQuest: Quest | null, forDailyGoal = false) => {
       if (stateRef.current.branches.length === 0) {
         showToast(tRef.current.toasts.plantFirst);
         return;
       }
-      setModal({ type: 'quest', presetBranchId, existingQuest });
+      setModal({ type: 'quest', presetBranchId, existingQuest, forDailyGoal });
     },
     [showToast, stateRef],
   );
+
+  const handleChooseRandomDailyGoal = useCallback(() => {
+    const candidates = stateRef.current.quests.filter(
+      (quest) => !quest.completed && quest.targetMinutes > 0,
+    );
+    if (candidates.length === 0) {
+      showToast(tRef.current.hud.dailyGoalNoRandom);
+      return;
+    }
+
+    const quest = candidates[Math.floor(Math.random() * candidates.length)];
+    dispatch({
+      type: 'SET_DAILY_GOAL',
+      dailyGoal: { dayKey: getLocalDateKey(), questId: quest.id },
+    });
+    setModal(null);
+    showToast(tRef.current.toasts.dailyGoalRandomSet(quest.title));
+  }, [dispatch, showToast, stateRef]);
 
   const handleUpdateNextStep = useCallback(
     (branchId: string, value: string) => {
@@ -487,9 +566,14 @@ export function App() {
     <div className="app-root">
       <TopNavBar
         t={t}
+        language={state.language}
         activeNav={activeNav}
         totalMinutes={derived.totalMinutes}
+        experiencePoints={state.experiencePoints}
+        profileImage={state.profileImage}
         onSelectNav={handleSelectNav}
+        onSetProfileImage={handleSetProfileImage}
+        onProfileImageError={handleProfileImageError}
       />
 
       <div className="app-workspace">
@@ -520,6 +604,7 @@ export function App() {
         >
           {!panelOpen && !focus.active && (
             <>
+              <StreakHudCard t={t} streakDays={state.streakDays} />
               <QuestsHudCard
                 t={t}
                 quests={state.quests}
@@ -537,6 +622,8 @@ export function App() {
                 t={t}
                 totalMinutes={derived.todayTotalMinutes}
                 segments={derived.todaySegments}
+                dailyGoal={dailyGoalQuest}
+                onOpenDailyGoal={() => setModal({ type: 'dailyGoal' })}
                 onOpenBranch={(id) => openBranchDetail(id, true)}
               />
             </>
@@ -665,6 +752,16 @@ export function App() {
           parentId={modal.parentId}
           onClose={() => setModal(null)}
           onCreate={handleCreateBranch}
+        />
+      )}
+
+      {modal?.type === 'dailyGoal' && (
+        <DailyGoalModal
+          t={t}
+          hasRandomQuest={hasRandomDailyGoalQuest}
+          onClose={() => setModal(null)}
+          onCreateQuest={() => handleOpenQuestModal(null, null, true)}
+          onRandomQuest={handleChooseRandomDailyGoal}
         />
       )}
 

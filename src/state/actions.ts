@@ -1,5 +1,6 @@
 import type {
   Branch,
+  DailyGoal,
   Fruit,
   Language,
   LeTreeState,
@@ -57,6 +58,9 @@ export type DomainAction =
   | { type: 'MERGE_SMALL_FRUITS'; mergedIds: string[]; goldFruit: Fruit }
   | { type: 'ACTIVATE_COSMETIC'; cosmeticId: string; consumedFruitIds: string[] }
   | { type: 'SET_SOUND_ENABLED'; enabled: boolean }
+  | { type: 'SET_PROFILE_IMAGE'; profileImage: string | null }
+  | { type: 'SET_DAILY_GOAL'; dailyGoal: DailyGoal | null }
+  | { type: 'SYNC_DAILY_PROGRESS'; now: string }
   | { type: 'SET_SOUNDSCAPE'; soundscapeId: SoundscapeId }
   | { type: 'SET_SUM_SUB_BRANCHES'; value: boolean }
   | { type: 'SET_LANGUAGE'; language: Language };

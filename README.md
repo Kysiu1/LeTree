@@ -1,83 +1,62 @@
 # LeTree — Learning Tree
 
-**LeTree – Learning Tree** is an interactive, lightweight web app (PWA) for tracking study progress that turns your skills into a living, procedural twilight tree.
+LeTree is a local-first study tracker that turns learning sessions into a living, procedural tree. Track progress by skill, set daily goals, and grow your tree as you study.
 
-Every minute you study fuels a branch with light, helping you build consistent habits without punishing streaks, intrusive notifications, or ads.
+## Features
 
-## Key Features
+* **Study tracking:** Use Pomodoro (25/5), Deep Work (50/10), the stopwatch, or log study time manually. Each study minute adds a Spark to the selected branch.
+* **Experience and tree ranks:** Earn 10 EXP per study hour, credited proportionally. The ten ranks have progressively higher thresholds: **0, 25, 60, 110, 180, 280, 410, 570, 770, and 1,000 EXP**. The highest rank is **Yggdrasil, the World Tree**.
+* **Streaks:** Study or complete a quest to keep the streak active. Consecutive missed days cost 10, 20, 30… up to 50 EXP per day. A streak reduces the first missed-day penalty by 2.5 EXP per 7 days, up to 7.5 EXP; the minimum penalty is 2.5 EXP.
+* **Daily goals and quests:** Set a daily goal by creating a quest or randomly selecting an active quest with a time target. Create branch-linked quests, track time-target progress, and complete quests for their configured rewards.
+* **Floating HUD:** See today's study time, daily-goal progress, active quests, ambient audio, and streak over the tree. The study, quest, and audio panels can be minimized; the streak is a compact counter above the tree zoom controls.
+* **Knowledge tree:** Organize skills into branches and sub-branches, inspect study sessions and notes, and connect related branches with synergy links. Explore the tree at macro, meso, and micro zoom levels.
+* **Milestones and rewards:** Branches grow toward Small, Gold, and Epoch Fruits at 10, 20, and 50 study hours. Claim fruits, combine three Small Fruits into a Gold Fruit, and unlock biomes, auras, and soundscapes in the Fruit Bank.
+* **Ambient sound:** Listen to procedural soundscapes generated with the Web Audio API.
+* **Personalization and backup:** The interface starts in English; your selected Polish or English language is saved with your progress. Add or change a profile photo, and export or import your local data as JSON.
+* **Privacy:** App data is stored locally in the browser. The app does not require an account or send study data to a server.
 
-* **1 Minute = 1 Spark:** Every study session adds immediate, visible energy to your chosen branch or sub-branch.
-* **No Punishing Streaks (Dormancy Mode):** If a branch hasn't been studied for 14+ days, it never dies or loses progress—it gently enters a dormant state with a soft pulse as a calm reminder to review.
-* **Custom Quests:** Create quests on any branch with optional time targets, priority levels (*Easy*, *Medium*, *Main*), custom rewards, and bonus Sparks upon completion.
-* **Milestone Fruits & Rewards:** Each branch independently ripens fruits as it grows:
-  * **Small Fruit** — every **10h** (600 Sparks)
-  * **Gold Fruit** — every **20h** (1,200 Sparks)
-  * **Epoch Fruit** — every **50h** (3,000 Sparks)
-  * Includes a **Fruit Bank** where you can merge **3 Small Fruits -> 1 Gold Fruit** or unlock cosmetic biomes and soundscapes.
-* **Built-in Focus Modes:** Pomodoro (`25/5 min`), Deep Work (`50/10 min`), open Stopwatch, and quick manual offline logging.
-* **Time Rings (Journal):** Each session leaves a glowing node along the branch with your date, duration, and study notes, plus a *Next Step* card to reduce procrastination.
-* **Synergy Bridges:** Link related branches (e.g., *Programming* <-> *Mathematics*) to visualize energy arcs between them.
-* **4 Unlockable Biomes & Procedural Audio:** *Emerald Cosmos* (default), *Golden Autumn*, *Cosmic Violet*, and *Ocean Depth*, paired with procedural ambient soundscapes powered by the **Web Audio API**.
-* **Privacy First:** Zero external servers, zero tracking, zero ads. All data is stored locally on your device via `localStorage` with full **JSON export/import** backup support.
-
-## Development & Build
+## Development
 
 Requires **Node.js 20+**.
 
 ```bash
 npm install
-npm run dev        # Start local Vite dev server
-npm run typecheck  # Strict TypeScript check
-npm run build      # Typecheck + production build into dist/
-npm run preview    # Preview production build locally
+npm run dev        # Start the Vite development server
+npm run typecheck  # Run the TypeScript check
+npm run build      # Typecheck and create a production build in dist/
+npm run preview    # Preview the production build locally
 ```
 
-## Live Usage & Installation (Android / Desktop)
+## Deployment and installation
 
-1. Push to `main` — GitHub Actions (`.github/workflows/deploy.yml`) automatically builds and deploys `dist/` to GitHub Pages.
-2. Open the hosted GitHub Pages URL in your browser.
-3. **On Android (Chrome):** Tap the menu **⋮** -> **Add to Home screen** / **Install app**.
+The GitHub Actions workflow in `.github/workflows/deploy.yml` builds and deploys the app to GitHub Pages when changes are pushed to `main`. Open the deployed site in a browser to use it. On Android Chrome, use **⋮ → Add to Home screen** to install it.
 
-## Tech Stack & Performance Architecture
+## Technology
 
-* **UI:** React 19 + TypeScript + Vite (strict mode, code-split vendor chunk).
-* **Graphics:** Decoupled offscreen-baked **HTML5 Canvas 2D** engine running outside React's render cycle (`src/engine/`):
-  * Separate static offscreen caches for sky/mountains (rebuilt only on biome change) and tree/branches (rebuilt only on branch change).
-  * `Map`-indexed geometry, sessions, fruits, and active quest counts for O(1) runtime lookups per frame.
-  * Text-width caching inside the 2D AABB label collision solver.
-  * Automatic `requestAnimationFrame` pause when the tab is hidden (`visibilitychange`) and camera convergence snapping.
-* **State & Persistence:** Pure reducer (`src/state/domainReducer.ts`), debounced `localStorage` persistence with `pagehide`/`beforeunload` flush and JSON backup/restore.
-* **Audio:** Procedural **Web Audio API** synthesizer (no external MP3 files).
+* React 19, TypeScript, and Vite
+* Procedural Canvas 2D tree renderer
+* Reducer-based application state with localStorage persistence and JSON backup/restore
+* Web Audio API soundscapes
 
-## Repository Structure
+## Repository structure
 
 ```text
 LeTree/
-├── .github/workflows/deploy.yml   # GitHub Pages auto-deploy
-├── public/
-│   ├── favicon.svg                # App icon
-│   └── manifest.webmanifest       # PWA manifest
+├── .github/workflows/  # GitHub Pages deployment
+├── public/             # App icons and web manifest
 ├── src/
-│   ├── main.tsx                   # Entry point
-│   ├── App.tsx                    # Top-level composition
-│   ├── types/                     # Domain TypeScript types
-│   ├── config/                    # Constants, biomes, icons
-│   ├── utils/                     # PRNG, formatting, math, branch metrics
-│   ├── services/                  # localStorage, seed data, Web Audio engine
-│   ├── engine/                    # Decoupled Canvas 2D renderer & caches
-│   ├── state/                     # Actions, pure reducer, store hook
-│   ├── hooks/                     # Focus timer & toast hooks
-│   ├── components/
-│   │   ├── common/                # Shared UI primitives
-│   │   ├── scene/                 # Canvas viewport, controls, popover, focus overlay
-│   │   ├── panel/                 # Right side panel & tabs
-│   │   └── modals/                # Branch, offline, quest & summary modals
-│   └── styles/                    # Modular CSS (tokens, base, layout, components, overlays)
-├── index.html                     # Minimal Vite HTML shell
-├── package.json
-├── tsconfig.json
-├── tsconfig.app.json
-└── vite.config.ts
+│   ├── components/     # HUD, navigation, scene, panels, and modals
+│   ├── config/         # App constants and icons
+│   ├── engine/         # Tree renderer and canvas scene
+│   ├── hooks/          # Focus timer and toast hooks
+│   ├── i18n/           # Polish and English translations
+│   ├── services/       # Persistence, seed data, and audio
+│   ├── state/          # Actions and domain reducer
+│   ├── styles/         # App styles
+│   ├── types/          # Domain types
+│   └── utils/          # Formatting and tree calculations
+├── index.html
+└── package.json
 ```
 
 ## License

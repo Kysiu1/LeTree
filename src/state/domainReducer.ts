@@ -1,11 +1,82 @@
 import { isValidBiomeId } from '../config/biomes';
 import type { LeTreeState, SoundscapeId } from '../types/domain';
+import { EXPERIENCE_PER_STUDY_HOUR, getLocalDateKey } from '../utils/format';
 import type { DomainAction } from './actions';
+
+function getActivityDateKey(value: string | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : getLocalDateKey(date);
+}
+
+function hasActivityOnDay(state: LeTreeState, dayKey: string): boolean {
+  return (
+    state.sessions.some(
+      (session) =>
+        session.durationMinutes > 0 && getActivityDateKey(session.startedAt) === dayKey,
+    ) ||
+    state.quests.some(
+      (quest) =>
+        quest.completed && getActivityDateKey(quest.completedAt) === dayKey,
+    )
+  );
+}
+
+function addLocalDays(dayKey: string, days: number): string {
+  const [year, month, day] = dayKey.split('-').map(Number);
+  return getLocalDateKey(new Date(year, month - 1, day + days));
+}
+
+function syncDailyProgress(state: LeTreeState, now: string): LeTreeState {
+  const date = new Date(now);
+  if (Number.isNaN(date.getTime())) return state;
+
+  const todayKey = getLocalDateKey(date);
+  if (state.lastDailyCheckDay >= todayKey) return state;
+
+  let lastDailyCheckDay = state.lastDailyCheckDay;
+  let streakDays = state.streakDays;
+  let missedDays = state.missedDays;
+  let experiencePoints = state.experiencePoints;
+  let dayKey = addLocalDays(lastDailyCheckDay, 1);
+
+  while (dayKey < todayKey) {
+    if (hasActivityOnDay(state, dayKey)) {
+      streakDays += 1;
+      missedDays = 0;
+    } else {
+      missedDays += 1;
+      const dailyLoss = Math.min(50, missedDays * 10);
+      const streakDiscount = Math.min(7.5, Math.floor(streakDays / 7) * 2.5);
+      experiencePoints = Math.max(0, experiencePoints - Math.max(2.5, dailyLoss - streakDiscount));
+      streakDays = 0;
+    }
+    lastDailyCheckDay = dayKey;
+    dayKey = addLocalDays(dayKey, 1);
+  }
+
+  if (hasActivityOnDay(state, todayKey)) {
+    streakDays += 1;
+    missedDays = 0;
+    lastDailyCheckDay = todayKey;
+  }
+
+  if (
+    lastDailyCheckDay === state.lastDailyCheckDay &&
+    streakDays === state.streakDays &&
+    missedDays === state.missedDays &&
+    experiencePoints === state.experiencePoints
+  ) {
+    return state;
+  }
+
+  return { ...state, experiencePoints, streakDays, missedDays, lastDailyCheckDay };
+}
 
 export function domainReducer(state: LeTreeState, action: DomainAction): LeTreeState {
   switch (action.type) {
     case 'REPLACE_STATE':
-      return action.state;
+      return { ...action.state, profileImage: action.state.profileImage ?? state.profileImage };
 
     case 'ADD_BRANCH':
       return {
@@ -30,6 +101,13 @@ export function domainReducer(state: LeTreeState, action: DomainAction): LeTreeS
         sessions: state.sessions.filter((s) => !removedIds.has(s.branchId)),
         fruits: state.fruits.filter((f) => !removedIds.has(f.branchId)),
         quests: state.quests.filter((q) => !removedIds.has(q.branchId)),
+        dailyGoal:
+          state.dailyGoal &&
+          state.quests.some(
+            (q) => q.id === state.dailyGoal?.questId && removedIds.has(q.branchId),
+          )
+            ? null
+            : state.dailyGoal,
       };
     }
 
@@ -105,6 +183,7 @@ export function domainReducer(state: LeTreeState, action: DomainAction): LeTreeS
               }
             : b,
         ),
+        experiencePoints: state.experiencePoints + (m / 60) * EXPERIENCE_PER_STUDY_HOUR,
         sessions: [
           {
             id: action.sessionId,
@@ -214,6 +293,7 @@ export function domainReducer(state: LeTreeState, action: DomainAction): LeTreeS
       return {
         ...state,
         quests: state.quests.filter((q) => q.id !== action.questId),
+        dailyGoal: state.dailyGoal?.questId === action.questId ? null : state.dailyGoal,
       };
 
     case 'CLAIM_FRUIT':
@@ -271,6 +351,15 @@ export function domainReducer(state: LeTreeState, action: DomainAction): LeTreeS
 
     case 'SET_SOUND_ENABLED':
       return { ...state, soundEnabled: action.enabled };
+
+    case 'SET_PROFILE_IMAGE':
+      return { ...state, profileImage: action.profileImage };
+
+    case 'SET_DAILY_GOAL':
+      return { ...state, dailyGoal: action.dailyGoal };
+
+    case 'SYNC_DAILY_PROGRESS':
+      return syncDailyProgress(state, action.now);
 
     case 'SET_SOUNDSCAPE':
       return { ...state, activeSoundscapeId: action.soundscapeId };

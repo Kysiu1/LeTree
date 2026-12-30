@@ -31,7 +31,7 @@ export const FRUIT_COLORS: Record<FruitTier, string> = {
 export const DORMANCY_DAYS = 14;
 export const STORAGE_KEY = 'letree_state_v2';
 export const LEGACY_KEYS = ['letree_state_v1', 'splot_state_v1', 'splot_app_state_v2'] as const;
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const MOBILE_BREAKPOINT = 900;
 
 export const BRANCH_COLORS = ['#34d399', '#38bdf8', '#fbbf24', '#c084fc', '#fb7185'] as const;

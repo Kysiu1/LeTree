@@ -153,6 +153,61 @@ function drawGlowingLeaf(
   ctx.restore();
 }
 
+function drawDecorativeLimb(
+  ctx: CanvasRenderingContext2D,
+  start: Point2D,
+  angle: number,
+  length: number,
+  color: string,
+  width: number,
+  depth: number,
+  rand: () => number,
+): void {
+  const end = {
+    x: start.x + Math.cos(angle) * length,
+    y: start.y + Math.sin(angle) * length,
+  };
+  const bend = (rand() - 0.5) * length * 0.18;
+  const cp1 = {
+    x: start.x + Math.cos(angle) * length * 0.38 - Math.sin(angle) * bend,
+    y: start.y + Math.sin(angle) * length * 0.38 + Math.cos(angle) * bend,
+  };
+  const cp2 = {
+    x: start.x + Math.cos(angle) * length * 0.78 - Math.sin(angle) * bend * 0.55,
+    y: start.y + Math.sin(angle) * length * 0.78 + Math.cos(angle) * bend * 0.55,
+  };
+
+  drawLuminousBranch(ctx, start, cp1, cp2, end, width, Math.max(1, width * 0.18), color, color, 0.78);
+
+  if (depth > 0) {
+    for (let i = 0; i < 2; i++) {
+      const u = i === 0 ? 0.48 : 0.78;
+      const childStart = evalCubic(start, cp1, cp2, end, u);
+      const side = i === 0 ? -1 : 1;
+      const childAngle = Math.max(
+        -Math.PI + 0.12,
+        Math.min(-0.1, angle + side * (0.62 + rand() * 0.2)),
+      );
+      drawDecorativeLimb(
+        ctx,
+        childStart,
+        childAngle,
+        length * (depth === 2 ? 0.42 : 0.48) * (0.88 + rand() * 0.2),
+        color,
+        depth === 2 ? width * 0.42 : width * 0.52,
+        depth - 1,
+        rand,
+      );
+    }
+    return;
+  }
+
+  const tipAngle = Math.atan2(end.y - cp2.y, end.x - cp2.x);
+  drawGlowingLeaf(ctx, end.x, end.y, tipAngle, 24 + rand() * 10, color, 0.9);
+  drawGlowingLeaf(ctx, end.x, end.y, tipAngle - 0.7, 18 + rand() * 7, color, 0.82);
+  drawGlowingLeaf(ctx, end.x, end.y, tipAngle + 0.7, 18 + rand() * 7, color, 0.82);
+}
+
 export function getTreeCacheKey(
   biomeId: string,
   sumSubBranches: boolean,
@@ -298,7 +353,7 @@ export function buildTreeCache(
     const epoch = getEpochInfo(eff);
     const dormant = isBranchDormant(branch, branches, sumSubBranches);
     const count = Math.max(1, mainBranches.length);
-    const spread = Math.min(Math.PI * 0.92, Math.max(1.35, count * 0.68));
+    const spread = Math.min(2.35, Math.max(1.35, count * 0.68));
     const ang =
       count === 1
         ? -Math.PI / 2
@@ -413,17 +468,25 @@ export function buildTreeCache(
     );
   });
 
-  // Render decorative glowing branches when tree is empty so the screen stays magical
+  // Render a full glowing canopy when the tree is empty.
   if (geometries.length === 0) {
-    const fallbackColors = ['#fbbf24', '#5eead4', '#a78bfa', '#38bdf8'];
-    fallbackColors.forEach((col, i) => {
-      const ang = -Math.PI / 2 - 0.95 + (i / 3) * 1.9;
-      const start = { x: TRUNK_X, y: trunkTopY + 12 };
-      const end = { x: start.x + Math.cos(ang) * 320, y: start.y + Math.sin(ang) * 260 };
-      const cp1 = { x: start.x + Math.cos(ang) * 120, y: start.y + Math.sin(ang) * 140 };
-      const cp2 = { x: end.x - Math.cos(ang) * 80, y: end.y - Math.sin(ang) * 40 };
-      drawLuminousBranch(tc, start, cp1, cp2, end, 14, 2.5, b.trunkCore, col, 0.45);
-      drawGlowingLeaf(tc, end.x, end.y, ang, 24, col, 0.45);
+    const decorativeBranches = [
+      { angle: -2.7, length: 390, color: '#fbbf24' },
+      { angle: -2.08, length: 430, color: '#5eead4' },
+      { angle: -1.06, length: 430, color: '#a78bfa' },
+      { angle: -0.44, length: 390, color: '#5eead4' },
+    ];
+    decorativeBranches.forEach(({ angle, length, color }, i) => {
+      drawDecorativeLimb(
+        tc,
+        { x: TRUNK_X + (i - 1.5) * 8, y: trunkTopY + 12 },
+        angle,
+        length,
+        color,
+        15,
+        2,
+        mulberry32(7341 + i * 97),
+      );
     });
   }
 
@@ -460,7 +523,7 @@ export function buildTreeCache(
 
     // Fine glowing twig forks & leaf petals along each branch
     const twigRand = mulberry32(g.branch.positionSeed + 911);
-    const twigCount = isSub ? 5 : 8;
+    const twigCount = isSub ? 5 : 10;
     for (let i = 0; i < twigCount; i++) {
       const u = 0.32 + (i / Math.max(1, twigCount - 1)) * 0.66;
       const pt = evalCubic(g.start, g.cp1, g.cp2, g.end, u);
@@ -499,6 +562,34 @@ export function buildTreeCache(
           col,
           alpha * 0.85,
         );
+
+        for (const forkSide of [-1, 1]) {
+          const forkAngle = tAng + forkSide * 0.72;
+          const forkLength = 18 + twigRand() * 14;
+          const forkTip = {
+            x: sidePt.x + Math.cos(forkAngle) * forkLength,
+            y: sidePt.y + Math.sin(forkAngle) * forkLength,
+          };
+          drawLuminousBranch(
+            tc,
+            sidePt,
+            {
+              x: sidePt.x + Math.cos(forkAngle) * forkLength * 0.38,
+              y: sidePt.y + Math.sin(forkAngle) * forkLength * 0.38,
+            },
+            {
+              x: sidePt.x + Math.cos(forkAngle) * forkLength * 0.74,
+              y: sidePt.y + Math.sin(forkAngle) * forkLength * 0.74,
+            },
+            forkTip,
+            1.8,
+            0.7,
+            col,
+            col,
+            alpha * 0.78,
+          );
+          drawGlowingLeaf(tc, forkTip.x, forkTip.y, forkAngle, 13 + twigRand() * 5, col, alpha);
+        }
       }
     }
 

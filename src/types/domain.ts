@@ -74,6 +74,11 @@ export interface Quest {
   completedAt?: string;
 }
 
+export interface DailyGoal {
+  dayKey: string;
+  questId: string;
+}
+
 export interface CosmeticItem {
   id: string;
   category: CosmeticCategory;
@@ -88,6 +93,12 @@ export interface LeTreeState {
   activeBiomeId: BiomeId;
   activeSoundscapeId: SoundscapeId;
   soundEnabled: boolean;
+  profileImage: string | null;
+  dailyGoal: DailyGoal | null;
+  experiencePoints: number;
+  streakDays: number;
+  missedDays: number;
+  lastDailyCheckDay: string;
   sumSubBranches: boolean;
   branches: Branch[];
   sessions: Session[];

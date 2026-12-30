@@ -1,7 +1,11 @@
 import { DEFAULT_COSMETICS } from '../config/biomes';
 import { SCHEMA_VERSION } from '../config/constants';
 import type { Branch, Fruit, LeTreeState, Quest, Session } from '../types/domain';
-import { daysAgoIso } from '../utils/format';
+import {
+  daysAgoIso,
+  EXPERIENCE_PER_STUDY_HOUR,
+  getPreviousLocalDateKey,
+} from '../utils/format';
 
 export function createDemoState(): LeTreeState {
   const branches: Branch[] = [
@@ -300,10 +304,21 @@ export function createDemoState(): LeTreeState {
 
   return {
     schemaVersion: SCHEMA_VERSION,
-    language: 'pl',
+    language: 'en',
     activeBiomeId: 'biome_violet',
     activeSoundscapeId: 'sound_cosmic',
     soundEnabled: false,
+    profileImage: null,
+    dailyGoal: null,
+    experiencePoints: sessions.reduce(
+      (sum, session) =>
+        sum +
+        (Math.max(0, session.durationMinutes) / 60) * EXPERIENCE_PER_STUDY_HOUR,
+      0,
+    ),
+    streakDays: 0,
+    missedDays: 0,
+    lastDailyCheckDay: getPreviousLocalDateKey(),
     sumSubBranches: true,
     branches,
     sessions,
@@ -316,10 +331,16 @@ export function createDemoState(): LeTreeState {
 export function createEmptyState(): LeTreeState {
   return {
     schemaVersion: SCHEMA_VERSION,
-    language: 'pl',
+    language: 'en',
     activeBiomeId: 'biome_violet',
     activeSoundscapeId: 'sound_cosmic',
     soundEnabled: false,
+    profileImage: null,
+    dailyGoal: null,
+    experiencePoints: 0,
+    streakDays: 0,
+    missedDays: 0,
+    lastDailyCheckDay: getPreviousLocalDateKey(),
     sumSubBranches: true,
     branches: [],
     sessions: [],
