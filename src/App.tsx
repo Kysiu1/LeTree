@@ -398,6 +398,18 @@ export function App() {
     showToast(tRef.current.toasts.merged);
   }, [derived.smallPool, dispatch, showToast, stateRef]);
 
+  const startSoundscape = useCallback(
+    (id: SoundscapeId) => {
+      audioEngine.start(id, () => {
+        if (stateRef.current.soundEnabled && stateRef.current.activeSoundscapeId === id) {
+          dispatch({ type: 'SET_SOUND_ENABLED', enabled: false });
+        }
+        showToast(tRef.current.hud.audioPlaybackError);
+      });
+    },
+    [dispatch, showToast, stateRef],
+  );
+
   const handleActivateCosmetic = useCallback(
     (item: CosmeticItem) => {
       let consumedIds: string[] = [];
@@ -414,36 +426,36 @@ export function App() {
         consumedFruitIds: consumedIds,
       });
       if (item.category === 'soundscape') {
-        audioEngine.start(item.id as SoundscapeId);
+        startSoundscape(item.id as SoundscapeId);
       }
       const label = (tRef.current.cosmetics as Record<string, string>)[item.id] ?? item.name;
       showToast(tRef.current.toasts.activated(label));
     },
-    [derived.smallPool, dispatch, showToast],
+    [derived.smallPool, dispatch, showToast, startSoundscape],
   );
 
   const handleToggleSound = useCallback(() => {
     const next = !stateRef.current.soundEnabled;
     dispatch({ type: 'SET_SOUND_ENABLED', enabled: next });
-    if (next) audioEngine.start(stateRef.current.activeSoundscapeId);
+    if (next) startSoundscape(stateRef.current.activeSoundscapeId);
     else audioEngine.stop();
-  }, [dispatch, stateRef]);
+  }, [dispatch, startSoundscape, stateRef]);
 
   const handleSetSoundEnabled = useCallback(
     (enabled: boolean) => {
       dispatch({ type: 'SET_SOUND_ENABLED', enabled });
-      if (enabled) audioEngine.start(stateRef.current.activeSoundscapeId);
+      if (enabled) startSoundscape(stateRef.current.activeSoundscapeId);
       else audioEngine.stop();
     },
-    [dispatch, stateRef],
+    [dispatch, startSoundscape, stateRef],
   );
 
   const handleSetSoundscape = useCallback(
     (id: SoundscapeId) => {
       dispatch({ type: 'SET_SOUNDSCAPE', soundscapeId: id });
-      if (stateRef.current.soundEnabled) audioEngine.start(id);
+      if (stateRef.current.soundEnabled) startSoundscape(id);
     },
-    [dispatch, stateRef],
+    [dispatch, startSoundscape, stateRef],
   );
 
   const handleCycleSoundscape = useCallback(

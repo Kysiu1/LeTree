@@ -84,9 +84,9 @@ export const DEFAULT_COSMETICS: readonly CosmeticItem[] = [
   { id: 'aura_cyan', category: 'aura', name: 'Błękitny Blask', costSmallFruits: 1, unlocked: false },
   { id: 'aura_amber', category: 'aura', name: 'Złoty Promień', costSmallFruits: 1, unlocked: false },
   { id: 'aura_violet', category: 'aura', name: 'Ametystowa Mgła', costSmallFruits: 2, unlocked: false },
-  { id: 'sound_cosmic', category: 'soundscape', name: 'Kosmiczny Szum', costSmallFruits: 0, unlocked: true },
-  { id: 'sound_drops', category: 'soundscape', name: 'Krople Światła', costSmallFruits: 1, unlocked: false },
-  { id: 'sound_resonance', category: 'soundscape', name: 'Głęboki Rezonans', costSmallFruits: 1, unlocked: false },
+  { id: 'sound_cosmic', category: 'soundscape', name: 'Where the Mind Settles', costSmallFruits: 0, unlocked: true },
+  { id: 'sound_drops', category: 'soundscape', name: 'The Forgotten Deep', costSmallFruits: 1, unlocked: false },
+  { id: 'sound_resonance', category: 'soundscape', name: 'Where the Tropics Breathe', costSmallFruits: 1, unlocked: false },
 ];
 
 export const isValidBiomeId = (id: unknown): id is BiomeId =>

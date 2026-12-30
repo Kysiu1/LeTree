@@ -1,11 +1,15 @@
 import type { SoundscapeId } from '../types/domain';
 
+const SOUNDTRACKS: Record<SoundscapeId, string> = {
+  sound_cosmic: 'where-the-mind-settles.mp3',
+  sound_drops: 'the-forgotten-deep.mp3',
+  sound_resonance: 'where-the-tropics-breathe.mp3',
+};
+
 class AmbientAudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private nodes: AudioNode[] = [];
-  private interval: number | null = null;
-  private playing = false;
+  private track: HTMLAudioElement | null = null;
   private volume = 35;
 
   public getVolume(): number {
@@ -15,6 +19,7 @@ class AmbientAudioEngine {
   public setVolume(value: number): void {
     this.volume = Math.max(0, Math.min(100, Math.round(value)));
     if (this.master) this.master.gain.setTargetAtTime((this.volume / 100) * 0.62, this.ctx?.currentTime ?? 0, 0.04);
+    if (this.track) this.track.volume = this.volume / 100;
   }
 
   private ensure(): AudioContext | null {
@@ -39,114 +44,39 @@ class AmbientAudioEngine {
   }
 
   public stop(): void {
-    try {
-      if (this.interval !== null) {
-        window.clearInterval(this.interval);
-        this.interval = null;
-      }
-      for (const n of this.nodes) {
-        try {
-          if ('stop' in n && typeof (n as OscillatorNode).stop === 'function') {
-            (n as OscillatorNode).stop();
-          }
-          n.disconnect();
-        } catch {
-          // Node may already be stopped
-        }
-      }
-      this.nodes = [];
-      this.playing = false;
-    } catch {
-      // Ignore cleanup errors
-    }
+    const track = this.track;
+    this.track = null;
+    track?.pause();
   }
 
-  public start(id: SoundscapeId): void {
+  public start(id: SoundscapeId, onError: (error: unknown) => void): void {
     this.stop();
-    const ctx = this.ensure();
-    if (!ctx || !this.master) return;
+    let track: HTMLAudioElement;
+    try {
+      track = new Audio(new URL(`audio/${SOUNDTRACKS[id]}`, document.baseURI).href);
+      track.loop = true;
+      track.preload = 'auto';
+      track.volume = this.volume / 100;
+    } catch (error) {
+      onError(error);
+      return;
+    }
+
+    this.track = track;
+    const reportError = (error: unknown) => {
+      if (this.track !== track) return;
+      this.track = null;
+      track.pause();
+      onError(error);
+    };
+    track.addEventListener('error', () => {
+      reportError(track.error ?? new Error('Could not load the selected soundtrack'));
+    }, { once: true });
 
     try {
-      this.playing = true;
-      if (id === 'sound_cosmic') {
-        const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        let b0 = 0;
-        let b1 = 0;
-        let b2 = 0;
-        for (let i = 0; i < data.length; i++) {
-          const w = Math.random() * 2 - 1;
-          b0 = 0.997 * b0 + w * 0.029;
-          b1 = 0.985 * b1 + w * 0.032;
-          b2 = 0.95 * b2 + w * 0.048;
-          data[i] = (b0 + b1 + b2) * 0.16;
-        }
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.loop = true;
-
-        const flt = ctx.createBiquadFilter();
-        flt.type = 'lowpass';
-        flt.frequency.value = 280;
-
-        const ng = ctx.createGain();
-        ng.gain.value = 0.34;
-
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = 110;
-
-        const og = ctx.createGain();
-        og.gain.value = 0.08;
-
-        src.connect(flt);
-        flt.connect(ng);
-        ng.connect(this.master);
-        osc.connect(og);
-        og.connect(this.master);
-
-        src.start();
-        osc.start();
-        this.nodes.push(src, flt, ng, osc, og);
-      } else if (id === 'sound_drops') {
-        const scale = [261.63, 293.66, 329.63, 392, 440, 523.25];
-        const chime = () => {
-          if (!this.playing || !this.ctx || !this.master) return;
-          try {
-            const o = this.ctx.createOscillator();
-            const g = this.ctx.createGain();
-            o.type = 'sine';
-            o.frequency.value = scale[Math.floor(Math.random() * scale.length)];
-            const now = this.ctx.currentTime;
-            g.gain.setValueAtTime(0.001, now);
-            g.gain.exponentialRampToValueAtTime(0.14, now + 0.08);
-            g.gain.exponentialRampToValueAtTime(0.001, now + 2.5);
-            o.connect(g);
-            g.connect(this.master);
-            o.start(now);
-            o.stop(now + 2.7);
-          } catch {
-            // Ignore audio scheduling errors
-          }
-        };
-        chime();
-        this.interval = window.setInterval(chime, 2600);
-      } else {
-        const freqs = [98, 147, 196];
-        freqs.forEach((f, idx) => {
-          const o = ctx.createOscillator();
-          const g = ctx.createGain();
-          o.type = 'triangle';
-          o.frequency.value = f;
-          g.gain.value = idx === 0 ? 0.11 : 0.045;
-          o.connect(g);
-          g.connect(this.master!);
-          o.start();
-          this.nodes.push(o, g);
-        });
-      }
-    } catch {
-      this.stop();
+      void track.play().catch(reportError);
+    } catch (error) {
+      reportError(error);
     }
   }
 
