@@ -434,6 +434,12 @@
   text-align: center;
 }
 
+.hud-drag-handle {
+  cursor: grab;
+  touch-action: none;
+}
+.hud-drag-handle:active { cursor: grabbing; }
+
 .scene-controls {
   position: absolute;
   right: 22px;

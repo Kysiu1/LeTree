@@ -4,6 +4,7 @@ import type { Translations } from '../../i18n/translations';
 import type { TodaySegment } from '../../state/useLeTreeStore';
 import type { Branch, Quest } from '../../types/domain';
 import { formatShort } from '../../utils/format';
+import { useDraggableHud } from '../../hooks/useDraggableHud';
 
 interface TodayStudyHudCardProps {
   t: Translations;
@@ -26,6 +27,7 @@ export const TodayStudyHudCard = memo(function TodayStudyHudCard({
   onOpenBranch,
   onStartSession,
 }: TodayStudyHudCardProps) {
+  const draggable = useDraggableHud('letree.hud.today.position');
   const [minimized, setMinimized] = useState(() => {
     try {
       return window.localStorage.getItem('letree.hud.today.minimized') === 'true';
@@ -60,8 +62,14 @@ export const TodayStudyHudCard = memo(function TodayStudyHudCard({
     : 0;
 
   return (
-    <section className={`hud-today ${minimized ? 'minimized' : ''}`} aria-label={t.hud.todayStudy}>
-      <div className="today-header">
+    <section
+      ref={draggable.elementRef}
+      style={draggable.style}
+      {...draggable.dragProps}
+      className={`hud-today ${minimized ? 'minimized' : ''}`}
+      aria-label={t.hud.todayStudy}
+    >
+      <div className="today-header hud-drag-handle" {...draggable.dragHandleProps}>
         {minimized ? (
           <span className="today-title">
             {t.hud.todayStudy}: <span>+{formatShort(totalMinutes)}</span>

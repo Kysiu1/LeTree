@@ -362,7 +362,7 @@ export function buildTreeCache(
       count === 1
         ? -Math.PI / 2
         : -Math.PI / 2 - spread / 2 + (idx / (count - 1)) * spread + (r() - 0.5) * 0.12;
-    const len = 365 + r() * 85;
+    const len = 420 + r() * 98;
     const rootOffset = (idx - (count - 1) / 2) * branchRootStep;
     const start = { x: TRUNK_X + rootOffset, y: trunkTopY + 38 };
     const end = {
@@ -391,7 +391,7 @@ export function buildTreeCache(
       const cs = evalCubic(start, cp1, cp2, end, Math.min(0.84, u));
       const side = cIdx % 2 === 0 ? 1 : -1;
       const cAng = ang + side * (0.42 + cr() * 0.24);
-      const cLen = 150 + cr() * 55;
+      const cLen = 173 + cr() * 63;
       const ce = {
         x: cs.x + Math.cos(cAng) * cLen * 1.15,
         y: cs.y + Math.sin(cAng) * cLen * 0.88,

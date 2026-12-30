@@ -9,6 +9,7 @@ import {
 import type { Translations } from '../../i18n/translations';
 import type { SoundscapeId } from '../../types/domain';
 import { audioEngine } from '../../services/audio';
+import { useDraggableHud } from '../../hooks/useDraggableHud';
 
 interface AudioHudCardProps {
   t: Translations;
@@ -29,6 +30,7 @@ export const AudioHudCard = memo(function AudioHudCard({
   onToggleSound,
   onCycleSoundscape,
 }: AudioHudCardProps) {
+  const draggable = useDraggableHud('letree.hud.audio.position');
   const [minimized, setMinimized] = useState(() => {
     try {
       return window.localStorage.getItem('letree.hud.audio.minimized') === 'true';
@@ -54,9 +56,15 @@ export const AudioHudCard = memo(function AudioHudCard({
   }, [minimized]);
 
   return (
-    <section className={`hud-audio ${minimized ? 'minimized' : ''}`} aria-label={t.hud.ambientLabel}>
+    <section
+      ref={draggable.elementRef}
+      style={draggable.style}
+      {...draggable.dragProps}
+      className={`hud-audio ${minimized ? 'minimized' : ''}`}
+      aria-label={t.hud.ambientLabel}
+    >
       <div className="row" style={{ gap: '10px' }}>
-        <div className="row-start" style={{ minWidth: 0, flex: 1 }}>
+        <div className="row-start hud-drag-handle" style={{ minWidth: 0, flex: 1 }} {...draggable.dragHandleProps}>
           <span className="hud-audio-icon">
             <HeadphonesIcon />
           </span>

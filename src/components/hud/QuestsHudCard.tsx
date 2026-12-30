@@ -4,6 +4,7 @@ import type { Translations } from '../../i18n/translations';
 import type { Quest } from '../../types/domain';
 import { formatShort } from '../../utils/format';
 import { ProgressBar } from '../common/ProgressBar';
+import { useDraggableHud } from '../../hooks/useDraggableHud';
 
 interface QuestsHudCardProps {
   t: Translations;
@@ -18,6 +19,7 @@ export const QuestsHudCard = memo(function QuestsHudCard({
   onOpenQuests,
   onAddQuest,
 }: QuestsHudCardProps) {
+  const draggable = useDraggableHud('letree.hud.quests.position');
   const [minimized, setMinimized] = useState(() => {
     try {
       return window.localStorage.getItem('letree.hud.quests.minimized') === 'true';
@@ -54,8 +56,14 @@ export const QuestsHudCard = memo(function QuestsHudCard({
   );
 
   return (
-    <section className={`hud-quests ${minimized ? 'minimized' : ''}`} aria-label={t.hud.questsTitle}>
-      <div className="hud-header">
+    <section
+      ref={draggable.elementRef}
+      style={draggable.style}
+      {...draggable.dragProps}
+      className={`hud-quests ${minimized ? 'minimized' : ''}`}
+      aria-label={t.hud.questsTitle}
+    >
+      <div className="hud-header hud-drag-handle" {...draggable.dragHandleProps}>
         <span className="row-start">
           <TargetIcon style={{ color: 'var(--accent)' }} />
           <span>{t.hud.questsTitle}</span>

@@ -44,7 +44,7 @@ import type {
   ZoomLevel,
 } from './types/domain';
 import { getEffectiveMinutes, syncFruitsForBranch } from './utils/branchMetrics';
-import { daysAgoIso, getLocalDateKey } from './utils/format';
+import { daysAgoIso, formatExperience, formatShort, getLocalDateKey } from './utils/format';
 import { genId } from './utils/random';
 
 const SOUNDSCAPE_ORDER: readonly SoundscapeId[] = ['sound_cosmic', 'sound_drops', 'sound_resonance'];
@@ -563,12 +563,36 @@ export function App() {
     try {
       const scene = sceneRef.current;
       if (!scene) throw new Error('Tree canvas is unavailable');
-      await scene.exportPng();
+      const currentTranslations = tRef.current;
+      const dateLocale = state.language === 'en' ? 'en-US' : 'pl-PL';
+      await scene.exportPng({
+        title: currentTranslations.options.treePngStatsTitle,
+        date: new Date().toLocaleDateString(dateLocale, { year: 'numeric', month: 'long', day: 'numeric' }),
+        metrics: [
+          { label: currentTranslations.options.exportStudyTime, value: formatShort(derived.totalMinutes) },
+          { label: currentTranslations.options.exportTodayStudy, value: formatShort(derived.todayTotalMinutes) },
+          {
+            label: currentTranslations.options.exportSessions,
+            value: String(state.sessions.filter((session) => session.durationMinutes > 0).length),
+          },
+          { label: currentTranslations.options.exportBranches, value: String(state.branches.length) },
+          {
+            label: currentTranslations.options.exportQuests,
+            value: String(state.quests.filter((quest) => quest.completed).length),
+          },
+          { label: currentTranslations.options.exportStreak, value: currentTranslations.stats.streakDays(state.streakDays) },
+          { label: currentTranslations.options.exportFruits, value: String(state.fruits.length) },
+          {
+            label: currentTranslations.options.exportExperience,
+            value: `${formatExperience(state.experiencePoints)} EXP`,
+          },
+        ],
+      });
       showToast(tRef.current.options.treePngExported);
     } catch {
       showToast(tRef.current.options.treePngExportError);
     }
-  }, [showToast]);
+  }, [derived.todayTotalMinutes, derived.totalMinutes, showToast, state.branches.length, state.experiencePoints, state.fruits.length, state.language, state.quests, state.sessions, state.streakDays]);
 
   const handleOpenQuestModal = useCallback(
     (presetBranchId: string | null, existingQuest: Quest | null, forDailyGoal = false) => {

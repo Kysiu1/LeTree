@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react';
 import type { Translations } from '../../i18n/translations';
 import type { Quest, Session } from '../../types/domain';
 import { getLocalDateKey } from '../../utils/format';
+import { useDraggableHud } from '../../hooks/useDraggableHud';
 
 interface StreakHudCardProps {
   t: Translations;
@@ -11,6 +12,7 @@ interface StreakHudCardProps {
 }
 
 export const StreakHudCard = memo(function StreakHudCard({ t, streakDays, sessions, quests }: StreakHudCardProps) {
+  const draggable = useDraggableHud('letree.hud.streak.position');
   const recentDays = useMemo(() => {
     const activeDates = new Set<string>();
     for (const session of sessions) {
@@ -32,8 +34,15 @@ export const StreakHudCard = memo(function StreakHudCard({ t, streakDays, sessio
   }, [sessions, quests]);
 
   return (
-    <section className="hud-streak" aria-label={`${t.stats.streak}: ${streakDays}`} tabIndex={0}>
-      <div className="hud-streak-display">
+    <section
+      ref={draggable.elementRef}
+      style={draggable.style}
+      {...draggable.dragProps}
+      className="hud-streak"
+      aria-label={`${t.stats.streak}: ${streakDays}`}
+      tabIndex={0}
+    >
+      <div className="hud-streak-display hud-drag-handle" {...draggable.dragHandleProps}>
         <span aria-hidden="true">🔥</span>
         <span>{t.stats.streak}</span>
         <strong>{streakDays}</strong>
