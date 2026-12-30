@@ -1,0 +1,2660 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LeTree — Learning Tree</title>
+  <style>
+    :root {
+      --bg-deep: #041317;
+      --panel-bg: rgba(5, 21, 25, 0.90);
+      --panel-card: rgba(14, 42, 46, 0.56);
+      --panel-card-hover: rgba(22, 60, 64, 0.72);
+      --border: rgba(88, 214, 184, 0.22);
+      --border-strong: rgba(88, 214, 184, 0.45);
+      --text: #eefaf7;
+      --text-muted: #9ec0ba;
+      --accent: #34d399;
+      --accent-dark: #062820;
+      --gold: #fbbf24;
+      --epoch: #7dd3fc;
+      --dormant: #c084fc;
+      --danger: #fb7185;
+      --radius: 14px;
+      --panel-w: 400px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg-deep);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+    button:active { transform: scale(0.97); }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* GŁÓWNY LAYOUT: Canvas po lewej, Menu po prawej */
+    .app-shell {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      position: relative;
+      background: var(--bg-deep);
+    }
+
+    .scene-wrap {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-deep);
+    }
+
+    #treeCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #treeCanvas:active { cursor: grabbing; }
+
+    /* Minimalne nakładki na canvasie */
+    .scene-brand {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 16px;
+      background: rgba(4, 19, 23, 0.72);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      pointer-events: none;
+    }
+    .scene-brand-title { font-size: 14px; font-weight: 700; letter-spacing: 0.2px; }
+    .scene-brand-sub { font-size: 11px; color: var(--accent); font-weight: 500; }
+
+    .scene-controls {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 16px;
+      background: rgba(4, 19, 23, 0.76);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      max-width: calc(100% - 28px);
+    }
+
+    .pill-btn {
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .pill-btn:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+    .pill-btn.active { background: rgba(52, 211, 153, 0.2); color: var(--text); border: 1px solid rgba(52, 211, 153, 0.35); }
+    .icon-btn {
+      width: 30px; height: 30px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+    }
+    .icon-btn:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+
+    /* Uchwyt zwijania/rozwijania prawego panelu */
+    .drawer-toggle {
+      position: fixed;
+      top: 50%;
+      right: var(--panel-w);
+      transform: translateY(-50%);
+      z-index: 35;
+      width: 26px;
+      height: 68px;
+      border-radius: 12px 0 0 12px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-right: none;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(10px);
+      transition: right 0.25s ease;
+      box-shadow: -4px 0 16px rgba(0,0,0,0.35);
+    }
+    .app-shell.panel-collapsed .drawer-toggle { right: 0; }
+
+    /* PRAWY PANEL BOCZNY (Całe menu) */
+    .side-panel {
+      width: var(--panel-w);
+      min-width: var(--panel-w);
+      height: 100%;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      z-index: 30;
+      transition: margin-right 0.25s ease, transform 0.25s ease;
+      box-shadow: -10px 0 32px rgba(0,0,0,0.35);
+    }
+    .app-shell.panel-collapsed .side-panel {
+      margin-right: calc(-1 * var(--panel-w));
+    }
+
+    .panel-header {
+      padding: 14px 14px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .panel-stats { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .panel-stats-main { font-size: 13.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .panel-stats-sub { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--text-muted); }
+    .stat-badge { display: inline-flex; align-items: center; gap: 3px; }
+    .stat-badge.gold { color: var(--gold); font-weight: 600; }
+    .stat-badge.quest { color: var(--epoch); font-weight: 600; }
+
+    .panel-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .tab-btn {
+      padding: 8px 4px;
+      border-radius: 11px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      background: transparent;
+    }
+    .tab-btn:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+    .tab-btn.active {
+      background: rgba(52, 211, 153, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .panel-body::-webkit-scrollbar { width: 5px; }
+    .panel-body::-webkit-scrollbar-thumb { background: rgba(158,192,186,0.28); border-radius: 4px; }
+
+    /* Karty i przyciski w menu */
+    .card {
+      background: var(--panel-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+    }
+    .card-click { cursor: pointer; }
+    .card-click:hover { background: var(--panel-card-hover); border-color: var(--border-strong); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-dark);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-secondary {
+      background: rgba(255,255,255,0.09);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.14);
+      font-weight: 600;
+      font-size: 12.5px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-secondary:hover { background: rgba(255,255,255,0.15); }
+    .btn-gold {
+      background: var(--gold);
+      color: #231500;
+      font-weight: 700;
+      font-size: 12.5px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-danger {
+      background: rgba(251, 113, 133, 0.14);
+      color: #fda4af;
+      border: 1px solid rgba(251, 113, 133, 0.35);
+      font-weight: 600;
+      font-size: 12px;
+      padding: 8px 12px;
+      border-radius: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row-start { display: flex; align-items: center; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .flex-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-muted); margin-bottom: 6px; }
+
+    .badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 99px;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .badge-active { background: rgba(52, 211, 153, 0.18); color: #a7f3d0; }
+    .badge-dormant { background: rgba(192, 132, 252, 0.22); color: #e9d5ff; }
+    .badge-gold { background: rgba(251, 191, 36, 0.22); color: #fde68a; }
+    .badge-quest { background: rgba(125, 211, 252, 0.2); color: #bae6fd; }
+    .badge-epoch { background: rgba(125, 211, 252, 0.24); color: #e0f2fe; }
+    .badge-danger { background: rgba(251, 113, 133, 0.2); color: #fecdd3; }
+
+    .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .progress-track { width: 100%; height: 6px; background: rgba(255,255,255,0.1); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; }
+
+    .field-label { display: block; font-size: 11.5px; color: var(--text-muted); margin-bottom: 4px; font-weight: 500; }
+    .input, .textarea, .select {
+      width: 100%;
+      background: rgba(2, 11, 14, 0.65);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+      color: var(--text);
+    }
+    .select option { background: #072227; color: #eefaf7; }
+    .textarea { resize: vertical; min-height: 58px; }
+
+    .sub-tabs { display: flex; gap: 6px; margin-bottom: 6px; }
+    .sub-tab {
+      flex: 1;
+      padding: 7px 6px;
+      border-radius: 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: rgba(255,255,255,0.05);
+      color: var(--text-muted);
+    }
+    .sub-tab.active { background: rgba(255,255,255,0.16); color: var(--text); }
+
+    /* Overlay trybu skupienia (nad drzewem po lewej) */
+    .focus-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      background: rgba(3, 14, 18, 0.72);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      gap: 18px;
+      text-align: center;
+    }
+    .focus-clock {
+      font-size: clamp(46px, 9vw, 72px);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 2px;
+      text-shadow: 0 0 28px rgba(52, 211, 153, 0.35);
+    }
+
+    /* Modale (Nowa gałąź, Offline, Quest, Podsumowanie sesji) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(2, 9, 12, 0.72);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 420px;
+      max-height: 90dvh;
+      overflow-y: auto;
+      background: #072026;
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Popover węzła na canvasie */
+    .node-popover {
+      position: absolute;
+      top: 66px;
+      left: 14px;
+      z-index: 22;
+      width: min(300px, calc(100% - 28px));
+      background: rgba(5, 22, 26, 0.94);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 12px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--accent);
+      color: var(--accent-dark);
+      font-weight: 700;
+      font-size: 12.5px;
+      padding: 9px 18px;
+      border-radius: 99px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      pointer-events: none;
+    }
+
+    .empty-cta {
+      position: absolute;
+      inset: 0;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      pointer-events: none;
+    }
+    .empty-cta-card {
+      pointer-events: auto;
+      max-width: 340px;
+      text-align: center;
+      background: rgba(5, 22, 26, 0.9);
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 24px;
+      backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .mobile-menu-btn {
+      display: none;
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 15;
+      padding: 9px 13px;
+      border-radius: 14px;
+      background: rgba(5, 22, 26, 0.86);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      align-items: center;
+      gap: 6px;
+      backdrop-filter: blur(10px);
+    }
+
+    /* RESPONSYWNOŚĆ MOBILNA (< 900px) -> Prawy wysuwany drawer */
+    @media (max-width: 899px) {
+      .mobile-menu-btn { display: inline-flex; }
+      .drawer-toggle { display: none; }
+      .side-panel {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(370px, 92vw);
+        min-width: 0;
+        margin-right: 0 !important;
+        transform: translateX(0);
+      }
+      .app-shell.panel-collapsed .side-panel {
+        transform: translateX(100%);
+      }
+    }
+
+    .color-swatch {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 2px solid transparent;
+    }
+    .color-swatch.selected { border-color: #fff; transform: scale(1.12); }
+
+    .quest-item {
+      border-left: 3px solid var(--epoch);
+    }
+    .quest-item.prio-main { border-left-color: var(--gold); }
+    .quest-item.prio-easy { border-left-color: var(--accent); }
+    .quest-item.done { opacity: 0.65; border-left-color: var(--text-muted); }
+
+    .muted { color: var(--text-muted); font-size: 12px; }
+    .small { font-size: 11px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- LEWA CZĘŚĆ: Pełny Canvas Drzewa Świata -->
+    <main id="sceneWrap" class="scene-wrap">
+      <canvas id="treeCanvas"></canvas>
+
+      <div class="scene-brand">
+        <span id="brandIcon"></span>
+        <div>
+          <div class="scene-brand-title">LeTree</div>
+          <div class="scene-brand-sub">Learning Tree</div>
+        </div>
+      </div>
+
+      <button id="mobileMenuBtn" class="mobile-menu-btn" aria-label="Otwórz menu"></button>
+
+      <div id="nodePopover" class="node-popover hidden"></div>
+
+      <div id="emptyCta" class="empty-cta hidden">
+        <div class="empty-cta-card">
+          <div id="emptyIcon"></div>
+          <h2 style="font-size:18px;">Zasadź pierwszą gałąź</h2>
+          <p class="muted">Twoje drzewo wiedzy LeTree czeka na pierwszy pęd i pierwszą sesję nauki.</p>
+          <button id="emptyPlantBtn" class="btn-primary" style="width:100%;">+ Zasadź pierwszą gałąź</button>
+        </div>
+      </div>
+
+      <div id="focusOverlay" class="focus-overlay hidden"></div>
+
+      <div class="scene-controls">
+        <button class="pill-btn active" data-zoom="macro">Makro</button>
+        <button class="pill-btn" data-zoom="meso">Mezo</button>
+        <button class="pill-btn" data-zoom="micro">Mikro</button>
+        <button class="pill-btn" id="resetViewBtn" title="Całe drzewo">Całe</button>
+        <button class="pill-btn" id="labelModeBtn" title="Tryb etykiet">Główne</button>
+        <button class="icon-btn" id="zoomInBtn" title="Przybliż"></button>
+        <button class="icon-btn" id="zoomOutBtn" title="Oddal"></button>
+      </div>
+    </main>
+
+    <!-- Uchwyt zwijania/rozwijania prawego panelu (desktop) -->
+    <button id="drawerToggle" class="drawer-toggle" title="Zwiń / rozwiń menu"></button>
+
+    <!-- PRAWA CZĘŚĆ: Całe menu w stałym prawym panelu -->
+    <aside id="sidePanel" class="side-panel" aria-label="Menu główne LeTree">
+      <div class="panel-header">
+        <div class="panel-stats">
+          <div id="headerStatsMain" class="panel-stats-main">0 min · 0 Iskier</div>
+          <div id="headerStatsSub" class="panel-stats-sub"></div>
+        </div>
+        <div class="row-start">
+          <button id="soundToggleBtn" class="icon-btn" title="Dźwięk ambient"></button>
+          <button id="mobileCloseBtn" class="icon-btn hidden" title="Zamknij menu"></button>
+        </div>
+      </div>
+
+      <nav class="panel-tabs">
+        <button class="tab-btn active" data-tab="branches"></button>
+        <button class="tab-btn" data-tab="quests"></button>
+        <button class="tab-btn" data-tab="bank"></button>
+        <button class="tab-btn" data-tab="options"></button>
+      </nav>
+
+      <div id="panelBody" class="panel-body"></div>
+    </aside>
+  </div>
+
+  <div id="modalRoot" class="modal-backdrop hidden"></div>
+  <div id="toastRoot" class="toast hidden"></div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    /* ========================================================================
+     * 1. STAŁE, IKONY SVG (w stylu Lucide) I 4 BIOMY
+     * ======================================================================== */
+    const WORLD_W = 2400;
+    const WORLD_H = 1550;
+    const TRUNK_X = 1170;
+    const GROUND_SHORE_Y = 1235;
+    const WORLD_BOTTOM_Y = 1480;
+
+    // Nowe progi owoców: 10h (600), 20h (1200), 50h (3000)
+    const FRUIT_THRESHOLDS = { small: 600, gold: 1200, epoch: 3000 };
+
+    const STORAGE_KEY = 'letree_state_v2';
+    const LEGACY_KEYS = ['letree_state_v1', 'splot_state_v1', 'splot_app_state_v2'];
+    const SCHEMA_VERSION = 2;
+
+    const ICONS = {
+      leaf: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>',
+      branch: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
+      quest: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.6 5.2L20 8l-4 3.9.9 5.5L12 14.8 7.1 17.4 8 11.9 4 8l5.4-.8L12 2z"/></svg>',
+      trophy: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>',
+      settings: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+      plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+      minus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>',
+      play: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
+      pause: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>',
+      stop: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>',
+      clock: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+      x: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+      check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+      back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
+      chevRight: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 18l6-6-6-6"/></svg>',
+      chevLeft: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>',
+      volOn: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+      volOff: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+      menu: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>',
+      trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
+      download: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+      upload: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+      link: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>'
+    };
+
+    const BIOMES = {
+      biome_emerald: {
+        id: 'biome_emerald', name: 'Szmaragdowy Kosmos',
+        skyTop: '#031216', skyMid: '#0a2a31', skyLow: '#16464c', skyHorizon: '#346b6c',
+        nebulaCyan: '#3c8e91', nebulaRose: '#786974', nebulaWhite: '#a4d6d1',
+        backlightCore: '#f4fbe9', backlightMid: '#cde5d3', backlightFade: '#85b8b0',
+        cloudDark: '#0d2a30', cloudMid: '#235258', cloudRim: '#97c8be', cloudBright: '#e2f0df',
+        mountainFar: '#1c484e', mountainRight: '#2d6266', fogValley: 'rgba(148, 206, 198, 0.24)',
+        hillDark: '#081b1f', hillMid: '#225251', hillMoss: '#497f78',
+        barkCrevice: '#040e11', barkDark: '#0a1f24', barkMid: '#18383d', barkLight: '#2e5a5c', barkRim: '#d6ebd8',
+        leafShadow0: '#06181c', leafShadow1: '#0e2b2f', leafShadow2: '#153b3d',
+        leafMid0: '#1b494b', leafMid1: '#275d5a', leafMid2: '#35726b',
+        leafLit0: '#57948b', leafLit1: '#89bfb4', leafLit2: '#b8ddd0', leafLit3: '#e2f0df',
+        waterDark: '#061c21', waterMid: '#124449', waterShallow: '#1f6367',
+        waterRippleA: '#55b3ae', waterRippleB: '#a0e2d8', waterGlowCore: '#e6f9ed',
+        rockDark: '#050f12', rockRim: '#5c8d84',
+        goldAccent: '#fbbf24', particleColor: '#86efac', uiAccent: '#34d399'
+      },
+      biome_autumn: {
+        id: 'biome_autumn', name: 'Złota Jesień',
+        skyTop: '#120804', skyMid: '#2e1509', skyLow: '#542912', skyHorizon: '#874820',
+        nebulaCyan: '#c27027', nebulaRose: '#8c4438', nebulaWhite: '#f5d29c',
+        backlightCore: '#fff6db', backlightMid: '#f7d288', backlightFade: '#b87638',
+        cloudDark: '#210e06', cloudMid: '#4f240e', cloudRim: '#c98544', cloudBright: '#f7dcb0',
+        mountainFar: '#2e140a', mountainRight: '#572814', fogValley: 'rgba(245, 198, 128, 0.2)',
+        hillDark: '#120905', hillMid: '#3d220e', hillMoss: '#70441e',
+        barkCrevice: '#0d0603', barkDark: '#1c0e07', barkMid: '#331c0f', barkLight: '#59341d', barkRim: '#f0cf9e',
+        leafShadow0: '#1f0b04', leafShadow1: '#3b1507', leafShadow2: '#57200a',
+        leafMid0: '#782e0d', leafMid1: '#9e4412', leafMid2: '#c45d18',
+        leafLit0: '#d97706', leafLit1: '#eb9e2f', leafLit2: '#f5c369', leafLit3: '#fef0c7',
+        waterDark: '#120a05', waterMid: '#3b210e', waterShallow: '#633818',
+        waterRippleA: '#c98236', waterRippleB: '#f2c16b', waterGlowCore: '#fff3cc',
+        rockDark: '#0f0805', rockRim: '#8c5d32',
+        goldAccent: '#fef08a', particleColor: '#fcd34d', uiAccent: '#f59e0b'
+      },
+      biome_violet: {
+        id: 'biome_violet', name: 'Kosmiczny Fiolet',
+        skyTop: '#080414', skyMid: '#1a0d33', skyLow: '#311a54', skyHorizon: '#52317d',
+        nebulaCyan: '#7c5cbf', nebulaRose: '#b0649d', nebulaWhite: '#dfd4f7',
+        backlightCore: '#f8f2ff', backlightMid: '#dcc7f7', backlightFade: '#977bc4',
+        cloudDark: '#130926', cloudMid: '#311c59', cloudRim: '#a387cf', cloudBright: '#eadff7',
+        mountainFar: '#1b0f36', mountainRight: '#3c256b', fogValley: 'rgba(208, 184, 247, 0.22)',
+        hillDark: '#0b0617', hillMid: '#261742', hillMoss: '#4a3573',
+        barkCrevice: '#090412', barkDark: '#160c29', barkMid: '#281745', barkLight: '#493173', barkRim: '#e3d6f5',
+        leafShadow0: '#120826', leafShadow1: '#231042', leafShadow2: '#361a5e',
+        leafMid0: '#49247a', leafMid1: '#623899', leafMid2: '#7e55b5',
+        leafLit0: '#9e7fd1', leafLit1: '#bda6e3', leafLit2: '#dcd0f0', leafLit3: '#f5f0ff',
+        waterDark: '#0b0617', waterMid: '#241447', waterShallow: '#3e2570',
+        waterRippleA: '#8b6ec4', waterRippleB: '#c8b6eb', waterGlowCore: '#f3edff',
+        rockDark: '#080412', rockRim: '#7560a3',
+        goldAccent: '#e2e8f0', particleColor: '#c4b5fd', uiAccent: '#a78bfa'
+      },
+      biome_ocean: {
+        id: 'biome_ocean', name: 'Głębia Oceanu',
+        skyTop: '#020814', skyMid: '#07223d', skyLow: '#0e3d61', skyHorizon: '#1d648a',
+        nebulaCyan: '#2aa8c7', nebulaRose: '#466a9c', nebulaWhite: '#bcebf7',
+        backlightCore: '#edfcff', backlightMid: '#a7e6f5', backlightFade: '#4ca6bf',
+        cloudDark: '#051a2e', cloudMid: '#113c5e', cloudRim: '#6bc4db', cloudBright: '#d9f5fc',
+        mountainFar: '#0a2742', mountainRight: '#1a4f78', fogValley: 'rgba(130, 224, 245, 0.22)',
+        hillDark: '#04101c', hillMid: '#0c2e4a', hillMoss: '#1d5d7a',
+        barkCrevice: '#030b14', barkDark: '#081a2b', barkMid: '#12334f', barkLight: '#235a80', barkRim: '#c2f0fc',
+        leafShadow0: '#041424', leafShadow1: '#0a2740', leafShadow2: '#113b5c',
+        leafMid0: '#165278', leafMid1: '#1e6e96', leafMid2: '#298db5',
+        leafLit0: '#3eb2d6', leafLit1: '#72cfe8', leafLit2: '#b3e9f7', leafLit3: '#e6faff',
+        waterDark: '#03111f', waterMid: '#0a3a5c', waterShallow: '#145b82',
+        waterRippleA: '#3ab3d6', waterRippleB: '#8ee3f5', waterGlowCore: '#e6fcff',
+        rockDark: '#030c17', rockRim: '#4a8eb0',
+        goldAccent: '#fde68a', particleColor: '#67e8f9', uiAccent: '#22d3ee'
+      }
+    };
+
+    const DEFAULT_COSMETICS = [
+      { id: 'biome_emerald', category: 'biome', name: 'Szmaragdowy Kosmos', costSmallFruits: 0, unlocked: true },
+      { id: 'biome_autumn', category: 'biome', name: 'Złota Jesień', costSmallFruits: 1, unlocked: false },
+      { id: 'biome_violet', category: 'biome', name: 'Kosmiczny Fiolet', costSmallFruits: 2, unlocked: false },
+      { id: 'biome_ocean', category: 'biome', name: 'Głębia Oceanu', costSmallFruits: 2, unlocked: false },
+      { id: 'aura_emerald', category: 'aura', name: 'Szmaragdowa Nić', costSmallFruits: 0, unlocked: true },
+      { id: 'aura_cyan', category: 'aura', name: 'Błękitny Blask', costSmallFruits: 1, unlocked: false },
+      { id: 'aura_amber', category: 'aura', name: 'Złoty Promień', costSmallFruits: 1, unlocked: false },
+      { id: 'aura_violet', category: 'aura', name: 'Ametystowa Mgła', costSmallFruits: 2, unlocked: false },
+      { id: 'sound_cosmic', category: 'soundscape', name: 'Kosmiczny Szum', costSmallFruits: 0, unlocked: true },
+      { id: 'sound_drops', category: 'soundscape', name: 'Krople Światła', costSmallFruits: 1, unlocked: false },
+      { id: 'sound_resonance', category: 'soundscape', name: 'Głęboki Rezonans', costSmallFruits: 1, unlocked: false }
+    ];
+
+    /* ========================================================================
+     * 2. PRNG & OBLICZENIA DOMENOWE (10h / 20h / 50h, Questy, Uśpienie)
+     * ======================================================================== */
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0; a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function genId(prefix) {
+      return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function esc(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function daysAgoIso(days) {
+      const d = new Date();
+      d.setDate(d.getDate() - days);
+      return d.toISOString();
+    }
+
+    function formatDurationSparks(minutes) {
+      const m = Math.max(0, Math.round(Number.isFinite(minutes) ? minutes : 0));
+      const h = Math.floor(m / 60), r = m % 60;
+      return (h > 0 ? h + ' godz. ' + r + ' min' : r + ' min') + ' · ' + m + ' Iskier';
+    }
+
+    function formatShort(minutes) {
+      const m = Math.max(0, Math.round(Number.isFinite(minutes) ? minutes : 0));
+      const h = Math.floor(m / 60), r = m % 60;
+      if (h > 0 && r > 0) return h + 'h ' + r + 'm';
+      if (h > 0) return h + 'h';
+      return r + 'm';
+    }
+
+    function getDaysInactive(iso) {
+      if (!iso) return 0;
+      const t = new Date(iso).getTime();
+      if (Number.isNaN(t)) return 0;
+      return Math.max(0, Math.floor((Date.now() - t) / 86400000));
+    }
+
+    function getEffectiveMinutes(branch, allBranches, sumSub) {
+      if (!sumSub || branch.parentId !== null) return branch.totalMinutes || 0;
+      let sum = branch.totalMinutes || 0;
+      for (const b of allBranches) if (b.parentId === branch.id) sum += (b.totalMinutes || 0);
+      return sum;
+    }
+
+    function isBranchDormant(branch, allBranches, sumSub) {
+      let latest = branch.lastSessionAt ? new Date(branch.lastSessionAt).getTime() : 0;
+      if (Number.isNaN(latest)) latest = 0;
+      if (sumSub && branch.parentId === null) {
+        for (const b of allBranches) {
+          if (b.parentId === branch.id && b.lastSessionAt) {
+            const ct = new Date(b.lastSessionAt).getTime();
+            if (!Number.isNaN(ct) && ct > latest) latest = ct;
+          }
+        }
+      }
+      if (latest === 0) return false;
+      return Math.floor((Date.now() - latest) / 86400000) >= 14;
+    }
+
+    // Epoki wizualne: 10h (600), 20h (1200), 50h (3000)
+    function getEpochInfo(minutes) {
+      const m = Math.max(0, Number.isFinite(minutes) ? minutes : 0);
+      if (m >= 3000) {
+        return { level: 3, label: 'Epoka Kryształu (50h+)', thicknessFactor: 1.55 + Math.min(0.4, Math.log10(m / 3000 + 1) * 0.35), goldenStrands: 3, crystalAura: true };
+      }
+      if (m >= 1200) {
+        return { level: 2, label: 'Złoty Splot (20h+)', thicknessFactor: 1.2 + ((m - 1200) / 1800) * 0.35, goldenStrands: 2, crystalAura: false };
+      }
+      if (m >= 600) {
+        return { level: 1, label: 'Rozkwit (10h+)', thicknessFactor: 1.0 + ((m - 600) / 600) * 0.2, goldenStrands: 0, crystalAura: false };
+      }
+      return { level: 0, label: 'Młody Pęd', thicknessFactor: 0.85 + (m / 600) * 0.15, goldenStrands: 0, crystalAura: false };
+    }
+
+    function syncFruitsForBranch(branch, effMinutes, existingFruits) {
+      const created = [];
+      const labels = { small: 'Mała nagroda / kosmetyk', gold: 'Prezent z listy życzeń', epoch: 'Wielka nagroda Epoki' };
+      ['small', 'gold', 'epoch'].forEach(tier => {
+        const step = FRUIT_THRESHOLDS[tier];
+        const count = Math.floor(effMinutes / step);
+        for (let i = 1; i <= count; i++) {
+          const milestone = i * step;
+          const exists = existingFruits.some(f => f.branchId === branch.id && f.tier === tier && f.milestoneMinutes === milestone);
+          if (!exists) {
+            const planned = branch.plannedRewards && branch.plannedRewards[tier];
+            created.push({
+              id: genId('fr'),
+              branchId: branch.id,
+              tier,
+              milestoneMinutes: milestone,
+              status: 'ready',
+              rewardType: planned ? 'custom' : 'real_life',
+              label: (planned && planned.trim()) ? planned.trim() : (labels[tier] + ' (' + (milestone / 60) + 'h)'),
+              earnedAt: new Date().toISOString()
+            });
+          }
+        }
+      });
+      return created;
+    }
+
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      const sw = Math.max(0, w), sh = Math.max(0, h);
+      const sr = Math.max(0, Math.min(r, sw / 2, sh / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + sr, y);
+      ctx.arcTo(x + sw, y, x + sw, y + sh, sr);
+      ctx.arcTo(x + sw, y + sh, x, y + sh, sr);
+      ctx.arcTo(x, y + sh, x, y, sr);
+      ctx.arcTo(x, y, x + sw, y, sr);
+      ctx.closePath();
+    }
+
+    function evalCubic(p0, p1, p2, p3, t) {
+      const u = 1 - t, tt = t * t, uu = u * u, uuu = uu * u, ttt = tt * t;
+      return {
+        x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+        y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y
+      };
+    }
+
+    function distToSeg(p, v, w) {
+      const l2 = (w.x - v.x) ** 2 + (w.y - v.y) ** 2;
+      if (l2 < 0.0001) return Math.hypot(p.x - v.x, p.y - v.y);
+      let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
+    }
+
+    /* ========================================================================
+     * 3. REPOZYTORIUM, MIGRACJA I DANE DEMO (10h / 20h / 50h + QUESTY)
+     * ======================================================================== */
+    let ramFallback = null;
+
+    function readRawStorage() {
+      try {
+        if (window.localStorage) {
+          const cur = window.localStorage.getItem(STORAGE_KEY);
+          if (cur) return cur;
+          for (const k of LEGACY_KEYS) {
+            const old = window.localStorage.getItem(k);
+            if (old) return old;
+          }
+        }
+      } catch (e) {}
+      return ramFallback;
+    }
+
+    function writeRawStorage(val) {
+      ramFallback = val;
+      try { if (window.localStorage) window.localStorage.setItem(STORAGE_KEY, val); } catch (e) {}
+    }
+
+    function createDemoState() {
+      const branches = [
+        {
+          id: 'br_english', parentId: null, title: 'Język angielski',
+          description: 'Codzienna praktyka konwersacji, słuchania i słownictwa.',
+          colorHex: '#34d399', auraId: 'aura_emerald', positionSeed: 20887,
+          totalMinutes: 270, lastSessionAt: daysAgoIso(0),
+          nextStepNote: 'Powtórzyć 15 idiomów biznesowych i nagrać 3-min monolog.',
+          synergyIds: [],
+          plannedRewards: { small: 'Ulubiona kawa na mieście', gold: 'Książka anglojęzyczna', epoch: 'Weekend z filmami bez napisów' },
+          createdAt: daysAgoIso(45)
+        },
+        {
+          id: 'br_eng_vocab', parentId: 'br_english', title: 'Słownictwo',
+          colorHex: '#6ee7b7', auraId: null, positionSeed: 20901, totalMinutes: 180,
+          lastSessionAt: daysAgoIso(1), nextStepNote: 'Fiszki: phrasal verbs (set/put).',
+          synergyIds: [], plannedRewards: {}, createdAt: daysAgoIso(40)
+        },
+        {
+          id: 'br_eng_speak', parentId: 'br_english', title: 'Mówienie',
+          colorHex: '#2dd4bf', auraId: null, positionSeed: 20915, totalMinutes: 150,
+          lastSessionAt: daysAgoIso(0), nextStepNote: 'Opowiedzieć o swoim projekcie przez 5 min.',
+          synergyIds: [], plannedRewards: {}, createdAt: daysAgoIso(36)
+        },
+        {
+          id: 'br_eng_listen', parentId: 'br_english', title: 'Słuchanie',
+          colorHex: '#5eead4', auraId: null, positionSeed: 20929, totalMinutes: 120,
+          lastSessionAt: daysAgoIso(2), nextStepNote: 'Odcinek podcastu bez transkrypcji.',
+          synergyIds: [], plannedRewards: {}, createdAt: daysAgoIso(30)
+        },
+        {
+          id: 'br_coding', parentId: null, title: 'Programowanie',
+          description: 'Architektura aplikacji, TypeScript i algorytmika.',
+          colorHex: '#fbbf24', auraId: 'aura_amber', positionSeed: 31741,
+          totalMinutes: 960, lastSessionAt: daysAgoIso(0),
+          nextStepNote: 'Dokończyć testy canvasu i systemu questów w LeTree.',
+          synergyIds: ['br_math'],
+          plannedRewards: { small: 'Odcinek serialu', gold: 'Nowa książka techniczna', epoch: 'Dzień offline w górach' },
+          createdAt: daysAgoIso(90)
+        },
+        {
+          id: 'br_code_algo', parentId: 'br_coding', title: 'Algorytmy',
+          colorHex: '#f59e0b', auraId: null, positionSeed: 31769, totalMinutes: 420,
+          lastSessionAt: daysAgoIso(1), nextStepNote: 'Rozwiązać 2 zadania z grafów (BFS/DFS).',
+          synergyIds: [], plannedRewards: {}, createdAt: daysAgoIso(70)
+        },
+        {
+          id: 'br_math', parentId: null, title: 'Matematyka',
+          description: 'Algebra liniowa i geometria wektorowa.',
+          colorHex: '#38bdf8', auraId: 'aura_cyan', positionSeed: 10421,
+          totalMinutes: 220, lastSessionAt: daysAgoIso(1),
+          nextStepNote: 'Mnożenie macierzy 3x3 i wyznacznik.',
+          synergyIds: ['br_coding'],
+          plannedRewards: { small: 'Nowy notatnik w kropki', gold: 'Zestaw piśmienniczy' },
+          createdAt: daysAgoIso(20)
+        },
+        {
+          id: 'br_drawing', parentId: null, title: 'Rysunek i UX',
+          description: 'Szkice światłocienia, kompozycja i projektowanie interfejsów.',
+          colorHex: '#c084fc', auraId: 'aura_violet', positionSeed: 42913,
+          totalMinutes: 660, lastSessionAt: daysAgoIso(16),
+          nextStepNote: 'Krótka 15-min rozgrzewka: szkic sylwetki drzewa.',
+          synergyIds: [],
+          plannedRewards: { small: 'Nowy cienkopis', gold: 'Album z ilustracjami' },
+          createdAt: daysAgoIso(65)
+        }
+      ];
+
+      const sessions = [
+        { id: 'ses_1', branchId: 'br_coding', startedAt: daysAgoIso(0), durationMinutes: 50, mode: 'deep', note: 'Implementacja solvera etykiet 2D i układu prawego menu.', nextStep: 'Dokończyć testy.' },
+        { id: 'ses_2', branchId: 'br_english', startedAt: daysAgoIso(0), durationMinutes: 25, mode: 'pomodoro', note: 'Rozmowa o architekturze i technologiach webowych.' },
+        { id: 'ses_3', branchId: 'br_math', startedAt: daysAgoIso(1), durationMinutes: 40, mode: 'pomodoro', note: 'Przekształcenia wektorów 2D i macierze obrotu.' },
+        { id: 'ses_4', branchId: 'br_drawing', startedAt: daysAgoIso(16), durationMinutes: 30, mode: 'manual', note: 'Studium kontrastu i rim-lightu o zmierzchu.' }
+      ];
+
+      const fruits = [
+        { id: 'fr_eng_10', branchId: 'br_english', tier: 'small', milestoneMinutes: 600, status: 'ready', rewardType: 'real_life', label: 'Ulubiona kawa na mieście', earnedAt: daysAgoIso(1) },
+        { id: 'fr_code_20', branchId: 'br_coding', tier: 'gold', milestoneMinutes: 1200, status: 'ready', rewardType: 'real_life', label: 'Nowa książka techniczna', earnedAt: daysAgoIso(0) },
+        { id: 'fr_code_10', branchId: 'br_coding', tier: 'small', milestoneMinutes: 600, status: 'banked', rewardType: 'cosmetic', label: 'Odcinek serialu', earnedAt: daysAgoIso(18) },
+        { id: 'fr_draw_10', branchId: 'br_drawing', tier: 'small', milestoneMinutes: 600, status: 'claimed', rewardType: 'real_life', label: 'Nowy cienkopis', earnedAt: daysAgoIso(22), resolvedAt: daysAgoIso(20) }
+      ];
+
+      const quests = [
+        {
+          id: 'q_eng_1', branchId: 'br_english', title: 'Opanuj 30 idiomów biznesowych',
+          description: 'Zapisz przykładowe zdania dla każdego idiomu i użyj ich w rozmowie.',
+          targetMinutes: 120, progressMinutes: 75, bonusSparks: 45,
+          rewardLabel: 'Wieczór z ulubionym filmem', priority: 'main',
+          completed: false, createdAt: daysAgoIso(6)
+        },
+        {
+          id: 'q_eng_2', branchId: 'br_english', title: '3 sesje słuchania podcastu',
+          description: 'Dowolny podcast naukowy lub technologiczny po angielsku.',
+          targetMinutes: 90, progressMinutes: 90, bonusSparks: 30,
+          rewardLabel: '', priority: 'easy',
+          completed: false, createdAt: daysAgoIso(4)
+        },
+        {
+          id: 'q_code_1', branchId: 'br_coding', title: 'Wypuść LeTree na GitHub Pages',
+          description: 'Utwórz repozytorium, wgraj index.html i zainstaluj na telefonie.',
+          targetMinutes: 0, progressMinutes: 0, bonusSparks: 60,
+          rewardLabel: 'Dobra herbata i chwila relaksu', priority: 'main',
+          completed: false, createdAt: daysAgoIso(3)
+        },
+        {
+          id: 'q_code_2', branchId: 'br_coding', title: 'Powtórka grafów i kolejek priorytetowych',
+          description: 'Zaimplementuj BFS, DFS oraz algorytm Dijkstry.',
+          targetMinutes: 150, progressMinutes: 90, bonusSparks: 50,
+          rewardLabel: '', priority: 'medium',
+          completed: false, createdAt: daysAgoIso(8)
+        },
+        {
+          id: 'q_math_1', branchId: 'br_math', title: 'Seria zadań z macierzy 3x3',
+          description: 'Mnożenie, transpozycja i obliczanie wyznacznika.',
+          targetMinutes: 90, progressMinutes: 40, bonusSparks: 30,
+          rewardLabel: '', priority: 'medium',
+          completed: false, createdAt: daysAgoIso(5)
+        },
+        {
+          id: 'q_draw_1', branchId: 'br_drawing', title: 'Obudź gałąź: 15 min szkicu drzewa',
+          description: 'Jedna krótka sesja wystarczy, by przywrócić pełny blask gałęzi.',
+          targetMinutes: 15, progressMinutes: 0, bonusSparks: 25,
+          rewardLabel: 'Gorąca czekolada', priority: 'easy',
+          completed: false, createdAt: daysAgoIso(2)
+        }
+      ];
+
+      return {
+        schemaVersion: SCHEMA_VERSION,
+        activeBiomeId: 'biome_emerald',
+        activeSoundscapeId: 'sound_cosmic',
+        soundEnabled: false,
+        sumSubBranches: true,
+        branches,
+        sessions,
+        fruits,
+        quests,
+        cosmetics: DEFAULT_COSMETICS.map(c => ({ ...c }))
+      };
+    }
+
+    function createEmptyState() {
+      return {
+        schemaVersion: SCHEMA_VERSION,
+        activeBiomeId: 'biome_emerald',
+        activeSoundscapeId: 'sound_cosmic',
+        soundEnabled: false,
+        sumSubBranches: true,
+        branches: [],
+        sessions: [],
+        fruits: [],
+        quests: [],
+        cosmetics: DEFAULT_COSMETICS.map(c => ({ ...c }))
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = readRawStorage();
+        if (!raw) return createDemoState();
+        const p = JSON.parse(raw);
+        if (!p || typeof p !== 'object' || !Array.isArray(p.branches)) return createDemoState();
+        return {
+          schemaVersion: SCHEMA_VERSION,
+          activeBiomeId: p.activeBiomeId && BIOMES[p.activeBiomeId] ? p.activeBiomeId : 'biome_emerald',
+          activeSoundscapeId: p.activeSoundscapeId || 'sound_cosmic',
+          soundEnabled: Boolean(p.soundEnabled),
+          sumSubBranches: p.sumSubBranches !== undefined ? Boolean(p.sumSubBranches) : true,
+          branches: p.branches,
+          sessions: Array.isArray(p.sessions) ? p.sessions : [],
+          fruits: Array.isArray(p.fruits) ? p.fruits : [],
+          quests: Array.isArray(p.quests) ? p.quests : [],
+          cosmetics: Array.isArray(p.cosmetics) && p.cosmetics.length > 0 ? p.cosmetics : DEFAULT_COSMETICS.map(c => ({ ...c }))
+        };
+      } catch (e) {
+        return createDemoState();
+      }
+    }
+
+    /* ========================================================================
+     * 4. WEB AUDIO API (3 proceduralne ambienty + efekty)
+     * ======================================================================== */
+    const audio = (function () {
+      let ctx = null, master = null, nodes = [], interval = null, playing = false;
+
+      function ensure() {
+        try {
+          if (!ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            ctx = new AC();
+            master = ctx.createGain();
+            master.gain.value = 0.22;
+            master.connect(ctx.destination);
+          }
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+          return ctx;
+        } catch (e) { return null; }
+      }
+
+      function stop() {
+        try {
+          if (interval) { clearInterval(interval); interval = null; }
+          for (const n of nodes) {
+            try { if (n.stop) n.stop(); n.disconnect(); } catch (e) {}
+          }
+          nodes = []; playing = false;
+        } catch (e) {}
+      }
+
+      function start(id) {
+        stop();
+        const c = ensure();
+        if (!c || !master) return;
+        try {
+          playing = true;
+          if (id === 'sound_cosmic') {
+            const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+            const data = buf.getChannelData(0);
+            let b0 = 0, b1 = 0, b2 = 0;
+            for (let i = 0; i < data.length; i++) {
+              const w = Math.random() * 2 - 1;
+              b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.95 * b2 + w * 0.048;
+              data[i] = (b0 + b1 + b2) * 0.16;
+            }
+            const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+            const flt = c.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 280;
+            const ng = c.createGain(); ng.gain.value = 0.34;
+            const osc = c.createOscillator(); osc.type = 'sine'; osc.frequency.value = 110;
+            const og = c.createGain(); og.gain.value = 0.08;
+            src.connect(flt); flt.connect(ng); ng.connect(master);
+            osc.connect(og); og.connect(master);
+            src.start(); osc.start();
+            nodes.push(src, flt, ng, osc, og);
+          } else if (id === 'sound_drops') {
+            const scale = [261.63, 293.66, 329.63, 392, 440, 523.25];
+            const chime = () => {
+              if (!playing || !ctx || !master) return;
+              try {
+                const o = ctx.createOscillator(), g = ctx.createGain();
+                o.type = 'sine'; o.frequency.value = scale[Math.floor(Math.random() * scale.length)];
+                const now = ctx.currentTime;
+                g.gain.setValueAtTime(0.001, now);
+                g.gain.exponentialRampToValueAtTime(0.14, now + 0.08);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 2.5);
+                o.connect(g); g.connect(master); o.start(now); o.stop(now + 2.7);
+              } catch (e) {}
+            };
+            chime();
+            interval = setInterval(chime, 2600);
+          } else {
+            [98, 147, 196].forEach((f, idx) => {
+              const o = c.createOscillator(), g = c.createGain();
+              o.type = 'triangle'; o.frequency.value = f; g.gain.value = idx === 0 ? 0.11 : 0.045;
+              o.connect(g); g.connect(master); o.start(); nodes.push(o, g);
+            });
+          }
+        } catch (e) { stop(); }
+      }
+
+      function chord(freqs, vol) {
+        const c = ensure();
+        if (!c || !master) return;
+        try {
+          const now = c.currentTime;
+          freqs.forEach((f, i) => {
+            const o = c.createOscillator(), g = c.createGain();
+            o.type = 'sine'; o.frequency.value = f;
+            g.gain.setValueAtTime(0.001, now + i * 0.07);
+            g.gain.exponentialRampToValueAtTime(vol, now + i * 0.07 + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.95);
+            o.connect(g); g.connect(master);
+            o.start(now + i * 0.07); o.stop(now + i * 0.07 + 1.05);
+          });
+        } catch (e) {}
+      }
+
+      return {
+        start, stop,
+        pulse: () => chord([329.63, 440, 587.33, 659.25], 0.14),
+        fruit: () => chord([523.25, 659.25, 783.99, 1046.5], 0.18),
+        quest: () => chord([392, 493.88, 587.33, 783.99], 0.16)
+      };
+    })();
+
+    /* ========================================================================
+     * 5. STAN APLIKACJI I ZMIENNE UI
+     * ======================================================================== */
+    let state = loadState();
+    let activeTab = 'branches'; // 'branches' | 'quests' | 'bank' | 'options'
+    let bankSubTab = 'fruits';  // 'fruits' | 'history' | 'cosmetics'
+    let questFilter = 'active'; // 'active' | 'done' | 'all'
+    let questBranchFilter = 'all';
+    let selectedBranchId = null;
+    let viewingBranchDetail = false;
+    let zoomLevel = 'macro';    // 'macro' | 'meso' | 'micro'
+    let labelMode = 'main';     // 'all' | 'main' | 'hidden'
+    let panelCollapsed = window.innerWidth < 900;
+    let testModeOpen = false;
+    let testTargetBranchId = null;
+    let inspectedNode = null;   // { type: 'session'|'fruit', data }
+
+    // Timer skupienia
+    let focus = { active: false, branchId: null, mode: 'pomodoro', paused: false, elapsedSec: 0, timerId: null };
+
+    function saveState() {
+      try { writeRawStorage(JSON.stringify(state)); } catch (e) {}
+    }
+
+    function applyBiomeTheme() {
+      const b = BIOMES[state.activeBiomeId] || BIOMES.biome_emerald;
+      document.documentElement.style.setProperty('--accent', b.uiAccent);
+      document.documentElement.style.setProperty('--bg-deep', b.skyTop);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastRoot');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    /* ========================================================================
+     * 6. WARSTWOWY RENDERER CANVAS (malarskie drzewo + offscreen baking)
+     * ======================================================================== */
+    const canvas = document.getElementById('treeCanvas');
+    const ctx = canvas.getContext('2d');
+    const sceneWrap = document.getElementById('sceneWrap');
+
+    let viewW = 800, viewH = 600;
+    let sceneCache = null;
+    let hitTargets = [];
+    let screenLabels = [];
+    let pulseAnim = null; // { branchId, progress, active, color }
+    let burstParticles = [];
+    const cam = { x: TRUNK_X, y: 810, zoom: 0.62, targetX: TRUNK_X, targetY: 810, targetZoom: 0.62 };
+    const pointer = { dragging: false, lastX: 0, lastY: 0, moved: false, pinchDist: 0 };
+
+    const starRand = mulberry32(99123);
+    const stars = Array.from({ length: 220 }, () => ({ x: starRand() * WORLD_W, y: starRand() * 680, r: 0.7 + starRand() * 1.8, p: starRand() * Math.PI * 2 }));
+    const fireflies = Array.from({ length: 34 }, () => ({
+      x: TRUNK_X + (Math.random() - 0.5) * 1180, y: 260 + Math.random() * 880,
+      r: 1.2 + Math.random() * 2.1, vx: (Math.random() - 0.5) * 0.16, vy: -0.08 - Math.random() * 0.15, a: 0.3 + Math.random() * 0.5
+    }));
+
+    function drawOrganicTapered(c, p0, p1, p2, p3, wStart, wEnd, darkCol, midCol, lightCol, seed) {
+      const rand = mulberry32(seed);
+      const steps = 20, left = [], right = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const p = evalCubic(p0, p1, p2, p3, t);
+        const pn = evalCubic(p0, p1, p2, p3, Math.min(1, t + 0.02));
+        const dx = pn.x - p.x, dy = pn.y - p.y, len = Math.max(0.001, Math.hypot(dx, dy));
+        const nx = -dy / len, ny = dx / len;
+        const gnarl = (i > 0 && i < steps) ? (rand() - 0.5) * Math.max(1.4, wStart * 0.14) : 0;
+        const hw = Math.max(0.8, (wStart * (1 - t) + wEnd * t) / 2 + gnarl);
+        left.push({ x: p.x + nx * hw, y: p.y + ny * hw });
+        right.push({ x: p.x - nx * hw, y: p.y - ny * hw });
+      }
+      c.beginPath();
+      c.moveTo(left[0].x, left[0].y);
+      for (let i = 1; i <= steps; i++) c.lineTo(left[i].x, left[i].y);
+      for (let i = steps; i >= 0; i--) c.lineTo(right[i].x, right[i].y);
+      c.closePath();
+      const grad = c.createLinearGradient(p0.x - wStart, p0.y, p3.x + wStart, p3.y);
+      grad.addColorStop(0, darkCol); grad.addColorStop(0.5, midCol); grad.addColorStop(1, lightCol);
+      c.fillStyle = grad;
+      c.fill();
+    }
+
+    function createCloudStamp(b, seed) {
+      const c = document.createElement('canvas'); c.width = 320; c.height = 180;
+      const gctx = c.getContext('2d'); const rand = mulberry32(seed);
+      for (let i = 0; i < 20; i++) {
+        const x = 55 + rand() * 210, y = 78 + rand() * 62, r = Math.max(12, 34 + rand() * 44);
+        const g = gctx.createRadialGradient(x, y - r * 0.2, 2, x, y, r);
+        g.addColorStop(0, b.cloudMid); g.addColorStop(0.6, b.cloudDark); g.addColorStop(1, 'rgba(0,0,0,0)');
+        gctx.fillStyle = g; gctx.globalAlpha = 0.72; gctx.beginPath(); gctx.arc(x, y, r, 0, Math.PI * 2); gctx.fill();
+      }
+      for (let i = 0; i < 14; i++) {
+        const x = 75 + rand() * 185, y = 44 + rand() * 46, r = Math.max(10, 22 + rand() * 32);
+        const g = gctx.createRadialGradient(x, y, 2, x, y, r);
+        g.addColorStop(0, i % 3 === 0 ? b.cloudBright : b.cloudRim); g.addColorStop(1, 'rgba(0,0,0,0)');
+        gctx.fillStyle = g; gctx.globalAlpha = 0.34; gctx.beginPath(); gctx.arc(x, y, r, 0, Math.PI * 2); gctx.fill();
+      }
+      return c;
+    }
+
+    function createLeafStamps(b) {
+      const cfgs = [
+        { colors: [b.leafShadow0, b.leafShadow1, b.leafShadow2], count: 200, seed: 1001, spread: 74, lit: false },
+        { colors: [b.leafShadow0, b.leafShadow1, b.leafShadow2], count: 180, seed: 1002, spread: 68, lit: false },
+        { colors: [b.leafMid0, b.leafMid1, b.leafMid2], count: 175, seed: 2001, spread: 72, lit: false },
+        { colors: [b.leafMid0, b.leafMid1, b.leafMid2], count: 165, seed: 2002, spread: 68, lit: false },
+        { colors: [b.leafLit0, b.leafLit1, b.leafLit2, b.leafLit3], count: 115, seed: 3001, spread: 78, lit: true },
+        { colors: [b.leafLit0, b.leafLit1, b.leafLit2, b.leafLit3], count: 100, seed: 3002, spread: 76, lit: true }
+      ];
+      return cfgs.map(cfg => {
+        const c = document.createElement('canvas'); c.width = 192; c.height = 192;
+        const lctx = c.getContext('2d'); const rand = mulberry32(cfg.seed);
+        for (let i = 0; i < cfg.count; i++) {
+          const ang = rand() * Math.PI * 2;
+          const dist = Math.pow(rand(), cfg.lit ? 0.55 : 0.72) * cfg.spread;
+          const lx = 96 + Math.cos(ang) * dist, ly = 96 + Math.sin(ang) * dist * 0.78;
+          const rw = 4.2 + rand() * 5.2, rh = rw * (0.42 + rand() * 0.25);
+          lctx.save(); lctx.translate(lx, ly); lctx.rotate(ang + (rand() - 0.5) * 1.1);
+          lctx.fillStyle = cfg.colors[Math.floor(rand() * cfg.colors.length)];
+          lctx.globalAlpha = cfg.lit ? 0.55 + rand() * 0.36 : 0.7 + rand() * 0.28;
+          lctx.beginPath(); lctx.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2); lctx.fill();
+          lctx.restore();
+        }
+        return c;
+      });
+    }
+
+    function getCacheKey() {
+      return [
+        state.activeBiomeId, state.sumSubBranches ? '1' : '0',
+        ...state.branches.map(b => b.id + ':' + b.totalMinutes + ':' + (b.lastSessionAt || '') + ':' + b.colorHex)
+      ].join('|');
+    }
+
+    function buildSceneCache() {
+      const b = BIOMES[state.activeBiomeId] || BIOMES.biome_emerald;
+      const scale = 0.65;
+      const ow = Math.round(WORLD_W * scale), oh = Math.round(WORLD_H * scale);
+
+      const bgCanvas = document.createElement('canvas'); bgCanvas.width = ow; bgCanvas.height = oh;
+      const bc = bgCanvas.getContext('2d'); bc.scale(scale, scale);
+
+      // Niebo + Droga Mleczna
+      const sky = bc.createLinearGradient(0, 0, 0, GROUND_SHORE_Y);
+      sky.addColorStop(0, b.skyTop); sky.addColorStop(0.45, b.skyMid); sky.addColorStop(0.78, b.skyLow); sky.addColorStop(1, b.skyHorizon);
+      bc.fillStyle = sky; bc.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      const neb = bc.createRadialGradient(1960, 290, 20, 1880, 340, 680);
+      neb.addColorStop(0, b.nebulaWhite); neb.addColorStop(0.28, b.nebulaCyan); neb.addColorStop(0.58, b.nebulaRose); neb.addColorStop(1, 'rgba(0,0,0,0)');
+      bc.save(); bc.globalAlpha = 0.42; bc.fillStyle = neb; bc.fillRect(1050, 0, 1350, 900); bc.restore();
+
+      // Centralna łuna + god rays za pniem
+      const sunX = TRUNK_X + 108, sunY = 795;
+      const sun = bc.createRadialGradient(sunX, sunY, 18, sunX, sunY, 540);
+      sun.addColorStop(0, b.backlightCore); sun.addColorStop(0.26, b.backlightMid); sun.addColorStop(0.62, b.backlightFade); sun.addColorStop(1, 'rgba(0,0,0,0)');
+      bc.save(); bc.globalAlpha = 0.88; bc.fillStyle = sun; bc.fillRect(sunX - 560, sunY - 560, 1120, 1120); bc.restore();
+
+      bc.save(); bc.globalCompositeOperation = 'lighter';
+      const rr = mulberry32(4411);
+      for (let i = 0; i < 12; i++) {
+        const ang = -Math.PI * 0.9 + (i / 11) * Math.PI * 1.15;
+        const rLen = 620 + rr() * 340, sp = 0.045 + rr() * 0.05;
+        const rg = bc.createRadialGradient(sunX, sunY, 15, sunX, sunY, rLen);
+        rg.addColorStop(0, b.backlightCore); rg.addColorStop(1, 'rgba(0,0,0,0)');
+        bc.fillStyle = rg; bc.globalAlpha = 0.055 + rr() * 0.04;
+        bc.beginPath(); bc.moveTo(sunX, sunY);
+        bc.lineTo(sunX + Math.cos(ang - sp) * rLen, sunY + Math.sin(ang - sp) * rLen);
+        bc.lineTo(sunX + Math.cos(ang + sp) * rLen, sunY + Math.sin(ang + sp) * rLen);
+        bc.closePath(); bc.fill();
+      }
+      bc.restore();
+
+      // Góry + mgła
+      bc.fillStyle = b.mountainFar;
+      bc.beginPath(); bc.moveTo(0, GROUND_SHORE_Y); bc.lineTo(0, 815); bc.lineTo(220, 745); bc.lineTo(395, 835); bc.lineTo(590, 705);
+      bc.lineTo(810, 860); bc.lineTo(1060, 960); bc.lineTo(1480, 955); bc.lineTo(1710, 855); bc.lineTo(1920, 790);
+      bc.lineTo(2140, 845); bc.lineTo(WORLD_W, 740); bc.lineTo(WORLD_W, GROUND_SHORE_Y); bc.closePath(); bc.fill();
+
+      bc.fillStyle = b.mountainRight; bc.globalAlpha = 0.65;
+      bc.beginPath(); bc.moveTo(1320, GROUND_SHORE_Y); bc.lineTo(1540, 960); bc.lineTo(1780, 910); bc.lineTo(2050, 945);
+      bc.lineTo(WORLD_W, 890); bc.lineTo(WORLD_W, GROUND_SHORE_Y); bc.closePath(); bc.fill(); bc.globalAlpha = 1;
+
+      const fog = bc.createLinearGradient(0, 890, 0, GROUND_SHORE_Y);
+      fog.addColorStop(0, 'rgba(0,0,0,0)'); fog.addColorStop(0.65, b.fogValley); fog.addColorStop(1, 'rgba(0,0,0,0)');
+      bc.fillStyle = fog; bc.fillRect(0, 890, WORLD_W, GROUND_SHORE_Y - 890);
+
+      // Warstwa drzewa
+      const treeCanvas = document.createElement('canvas'); treeCanvas.width = ow; treeCanvas.height = oh;
+      const tc = treeCanvas.getContext('2d'); tc.scale(scale, scale);
+      const leafStamps = createLeafStamps(b);
+
+      // Wzgórze
+      const hill = tc.createRadialGradient(TRUNK_X + 60, 1010, 40, TRUNK_X, 1140, 660);
+      hill.addColorStop(0, b.hillMoss); hill.addColorStop(0.45, b.hillMid); hill.addColorStop(1, b.hillDark);
+      tc.fillStyle = hill;
+      tc.beginPath(); tc.moveTo(410, GROUND_SHORE_Y + 8);
+      tc.bezierCurveTo(680, 1180, 890, 1055, TRUNK_X - 115, 965); tc.lineTo(TRUNK_X + 125, 965);
+      tc.bezierCurveTo(TRUNK_X + 270, 1050, 1660, 1145, 1980, GROUND_SHORE_Y + 8); tc.closePath(); tc.fill();
+
+      // Skała i kruk po prawej
+      tc.fillStyle = b.barkDark;
+      tc.beginPath(); tc.moveTo(1485, 1095); tc.lineTo(1538, 1030); tc.lineTo(1595, 1022); tc.lineTo(1642, 1068); tc.lineTo(1670, 1125); tc.closePath(); tc.fill();
+      tc.strokeStyle = b.barkRim; tc.globalAlpha = 0.35; tc.lineWidth = 2;
+      tc.beginPath(); tc.moveTo(1538, 1030); tc.lineTo(1595, 1022); tc.stroke(); tc.globalAlpha = 1;
+
+      const rx = 1564, ry = 1022;
+      tc.fillStyle = b.barkCrevice;
+      tc.beginPath(); tc.moveTo(rx - 22, ry - 4); tc.lineTo(rx - 44, ry + 18); tc.lineTo(rx - 30, ry + 20); tc.lineTo(rx - 10, ry - 2); tc.fill();
+      tc.beginPath(); tc.moveTo(rx - 16, ry - 12); tc.bezierCurveTo(rx - 14, ry - 48, rx + 8, ry - 70, rx + 18, ry - 64);
+      tc.bezierCurveTo(rx + 26, ry - 52, rx + 14, ry - 18, rx + 4, ry - 8); tc.closePath(); tc.fill();
+      tc.beginPath(); tc.arc(rx + 17, ry - 69, 9.5, 0, Math.PI * 2); tc.fill();
+      tc.beginPath(); tc.moveTo(rx + 23, ry - 74); tc.lineTo(rx + 39, ry - 80); tc.lineTo(rx + 25, ry - 66); tc.closePath(); tc.fill();
+      tc.strokeStyle = b.barkCrevice; tc.lineWidth = 3;
+      tc.beginPath(); tc.moveTo(rx - 2, ry - 12); tc.lineTo(rx - 4, ry + 2); tc.moveTo(rx + 5, ry - 10); tc.lineTo(rx + 6, ry + 2); tc.stroke();
+
+      // Małe drzewko po lewej
+      tc.strokeStyle = b.barkDark; tc.lineWidth = 5;
+      tc.beginPath(); tc.moveTo(690, 1142); tc.quadraticCurveTo(675, 1085, 650, 1035); tc.stroke();
+      tc.drawImage(leafStamps[0], 595, 975, 115, 105); tc.drawImage(leafStamps[2], 610, 965, 95, 90);
+
+      // Korzenie w 3 planach (36+ splotów)
+      const rootRand = mulberry32(9907);
+      for (let i = 0; i < 10; i++) {
+        const f = i / 9, sx = TRUNK_X + (f - 0.5) * 195, ex = TRUNK_X + (f - 0.5) * 780;
+        drawOrganicTapered(tc, { x: sx, y: 920 }, { x: sx + (ex - sx) * 0.35, y: 1050 + rootRand() * 40 },
+          { x: sx + (ex - sx) * 0.72, y: 1170 + rootRand() * 35 }, { x: ex, y: GROUND_SHORE_Y + 6 },
+          28, 7, b.barkCrevice, b.barkDark, b.barkMid, 2000 + i);
+      }
+
+      // Pień główny z bruzdami
+      const tg = tc.createLinearGradient(TRUNK_X - 130, 750, TRUNK_X + 135, 750);
+      tg.addColorStop(0, b.barkCrevice); tg.addColorStop(0.28, b.barkDark); tg.addColorStop(0.62, b.barkMid);
+      tg.addColorStop(0.88, b.barkLight); tg.addColorStop(1, b.barkRim);
+      tc.fillStyle = tg;
+      tc.beginPath(); tc.moveTo(TRUNK_X - 165, 995);
+      tc.bezierCurveTo(TRUNK_X - 115, 895, TRUNK_X - 102, 745, TRUNK_X - 142, 625);
+      tc.lineTo(TRUNK_X + 138, 625);
+      tc.bezierCurveTo(TRUNK_X + 96, 745, TRUNK_X + 112, 895, TRUNK_X + 168, 995); tc.closePath(); tc.fill();
+
+      const br = mulberry32(5512);
+      for (let i = 0; i < 52; i++) {
+        const u = i / 51, xb = TRUNK_X - 125 + u * 250, sway = (br() - 0.5) * 32;
+        tc.strokeStyle = i % 2 === 0 ? b.barkCrevice : b.barkLight;
+        tc.globalAlpha = u > 0.78 && i % 2 !== 0 ? 0.58 : 0.42;
+        tc.lineWidth = 1.6 + br() * 2.8;
+        tc.beginPath(); tc.moveTo(xb, 635 + br() * 35);
+        tc.bezierCurveTo(xb + sway * 0.4, 740, xb - sway * 0.35, 860, xb + (u - 0.5) * 58, 985); tc.stroke();
+      }
+      tc.globalAlpha = 0.72; tc.strokeStyle = b.barkRim; tc.lineWidth = 3.2;
+      tc.beginPath(); tc.moveTo(TRUNK_X + 134, 632); tc.bezierCurveTo(TRUNK_X + 96, 745, TRUNK_X + 110, 895, TRUNK_X + 164, 992); tc.stroke();
+      tc.globalAlpha = 1;
+
+      // 15 głównych korzeni przyporowych + rozgałęzienia
+      for (let i = 0; i < 15; i++) {
+        const f = i / 14, sx = TRUNK_X + (f - 0.5) * 230, ex = TRUNK_X + (f - 0.5) * 920;
+        const wS = 44 - Math.abs(f - 0.5) * 24;
+        const p1 = { x: sx + (ex - sx) * 0.25, y: 1005 + rootRand() * 45 };
+        const p2 = { x: sx + (ex - sx) * 0.68, y: 1130 + rootRand() * 50 };
+        const p3 = { x: ex, y: GROUND_SHORE_Y + 4 + rootRand() * 8 };
+        drawOrganicTapered(tc, { x: sx, y: 895 + Math.abs(f - 0.5) * 40 }, p1, p2, p3,
+          wS, 9, b.barkCrevice, b.barkMid, f > 0.55 ? b.barkRim : b.barkLight, 3000 + i);
+        const mid = evalCubic({ x: sx, y: 905 }, p1, p2, p3, 0.55);
+        const dir = i % 2 === 0 ? 1 : -1;
+        drawOrganicTapered(tc, mid, { x: mid.x + dir * 48, y: mid.y + 42 }, { x: mid.x + dir * 95, y: GROUND_SHORE_Y - 12 },
+          { x: mid.x + dir * 128, y: GROUND_SHORE_Y + 6 }, wS * 0.42, 4, b.barkCrevice, b.barkDark, b.barkLight, 4000 + i);
+      }
+
+      // Boczna młoda gałązka w łunie
+      drawOrganicTapered(tc, { x: TRUNK_X + 86, y: 830 }, { x: TRUNK_X + 122, y: 785 },
+        { x: TRUNK_X + 148, y: 720 }, { x: TRUNK_X + 165, y: 660 }, 14, 3, b.barkDark, b.barkMid, b.barkRim, 7771);
+      tc.drawImage(leafStamps[4], TRUNK_X + 102, 608, 125, 110); tc.drawImage(leafStamps[2], TRUNK_X + 115, 635, 95, 85);
+
+      // Geometria gałęzi użytkownika
+      const mainBranches = state.branches.filter(br => br.parentId === null);
+      const geometries = [];
+      const structuralArcs = [
+        { dx: -640, dy: -210, w: 46, seed: 801 }, { dx: -480, dy: -360, w: 50, seed: 802 },
+        { dx: -250, dy: -460, w: 48, seed: 803 }, { dx: 15, dy: -495, w: 52, seed: 804 },
+        { dx: 290, dy: -440, w: 48, seed: 805 }, { dx: 530, dy: -330, w: 48, seed: 806 },
+        { dx: 660, dy: -190, w: 42, seed: 807 }
+      ];
+
+      mainBranches.forEach((branch, idx) => {
+        const r = mulberry32(branch.positionSeed);
+        const eff = getEffectiveMinutes(branch, state.branches, state.sumSubBranches);
+        const epoch = getEpochInfo(eff);
+        const dormant = isBranchDormant(branch, state.branches, state.sumSubBranches);
+        const count = Math.max(1, mainBranches.length);
+        const spread = Math.min(Math.PI * 0.88, Math.max(1.3, count * 0.62));
+        const ang = count === 1 ? -Math.PI / 2 : -Math.PI / 2 - spread / 2 + (idx / (count - 1)) * spread + (r() - 0.5) * 0.08;
+        const len = 415 + r() * 85;
+        const start = { x: TRUNK_X + (idx - (count - 1) / 2) * 34, y: 642 };
+        const end = { x: start.x + Math.cos(ang) * len * 1.32, y: start.y + Math.sin(ang) * len * 0.88 };
+        const cp1 = { x: start.x + Math.cos(ang) * len * 0.48, y: start.y + Math.sin(ang) * len * 0.36 };
+        const cp2 = { x: end.x - Math.cos(ang) * len * 0.25, y: end.y - Math.sin(ang) * len * 0.16 };
+        geometries.push({ branch, start, cp1, cp2, end, eff, epoch, dormant });
+
+        const children = state.branches.filter(c => c.parentId === branch.id);
+        children.forEach((child, cIdx) => {
+          const cr = mulberry32(child.positionSeed);
+          const cEpoch = getEpochInfo(child.totalMinutes);
+          const cDormant = isBranchDormant(child, state.branches, false);
+          const u = 0.5 + (cIdx / Math.max(1, children.length)) * 0.34;
+          const cs = evalCubic(start, cp1, cp2, end, Math.min(0.86, u));
+          const side = cIdx % 2 === 0 ? 1 : -1;
+          const cAng = ang + side * (0.45 + cr() * 0.2);
+          const cLen = 175 + cr() * 55;
+          const ce = { x: cs.x + Math.cos(cAng) * cLen * 1.18, y: cs.y + Math.sin(cAng) * cLen * 0.85 };
+          const c1 = { x: cs.x + Math.cos(cAng) * cLen * 0.4, y: cs.y + Math.sin(cAng) * cLen * 0.32 };
+          const c2 = { x: ce.x - Math.cos(cAng) * cLen * 0.2, y: ce.y - Math.sin(cAng) * cLen * 0.14 };
+          geometries.push({ branch: child, start: cs, cp1: c1, cp2: c2, end: ce, eff: child.totalMinutes, epoch: cEpoch, dormant: cDormant });
+        });
+      });
+
+      // (a) Ciemne poduszki liści z tyłu
+      structuralArcs.forEach((arc, i) => {
+        const ex = TRUNK_X + arc.dx, ey = 640 + arc.dy, sz = 360 + (i % 2) * 55;
+        tc.drawImage(leafStamps[i % 2], ex - sz / 2, ey - sz / 2, sz, sz * 0.78);
+        tc.drawImage(leafStamps[i % 2], ex - sz * 0.72, ey - sz * 0.22, sz * 0.68, sz * 0.54);
+      });
+      geometries.forEach((g, i) => {
+        const sz = g.branch.parentId ? 205 : 295;
+        tc.save(); tc.globalAlpha = g.dormant ? 0.5 : 0.92;
+        tc.drawImage(leafStamps[i % 2], g.end.x - sz / 2, g.end.y - sz * 0.48, sz, sz * 0.76);
+        tc.restore();
+      });
+
+      // (b) Szkielet konarów + złote sploty 20h+ / kryształ 50h+
+      structuralArcs.forEach(arc => {
+        drawOrganicTapered(tc, { x: TRUNK_X + arc.dx * 0.08, y: 650 }, { x: TRUNK_X + arc.dx * 0.42, y: 640 + arc.dy * 0.25 },
+          { x: TRUNK_X + arc.dx * 0.78, y: 640 + arc.dy * 0.78 }, { x: TRUNK_X + arc.dx, y: 640 + arc.dy },
+          arc.w, 8, b.barkCrevice, b.barkDark, b.barkLight, arc.seed);
+      });
+      geometries.forEach(g => {
+        const isSub = g.branch.parentId !== null;
+        drawOrganicTapered(tc, g.start, g.cp1, g.cp2, g.end, (isSub ? 17 : 38) * g.epoch.thicknessFactor, isSub ? 3.5 : 7,
+          b.barkCrevice, b.barkMid, b.barkRim, g.branch.positionSeed);
+        if (g.epoch.goldenStrands > 0 && !g.dormant) {
+          tc.save(); tc.strokeStyle = g.epoch.crystalAura ? '#e0f2fe' : b.goldAccent;
+          tc.globalAlpha = 0.58; tc.lineWidth = g.epoch.crystalAura ? 2.5 : 1.7;
+          for (let s = 0; s < g.epoch.goldenStrands; s++) {
+            tc.beginPath();
+            for (let i = 0; i <= 18; i++) {
+              const u = i / 18, pt = evalCubic(g.start, g.cp1, g.cp2, g.end, u);
+              const wv = Math.sin(u * Math.PI * 5 + s * 2.1) * (3.5 + s * 2);
+              if (i === 0) tc.moveTo(pt.x + wv, pt.y); else tc.lineTo(pt.x + wv, pt.y);
+            }
+            tc.stroke();
+          }
+          tc.restore();
+        }
+      });
+
+      // (c) Przednie liście i prześwity
+      structuralArcs.forEach((arc, i) => {
+        const ex = TRUNK_X + arc.dx, ey = 640 + arc.dy, sz = 290 + (i % 3) * 38;
+        tc.drawImage(leafStamps[2 + (i % 2)], ex - sz / 2, ey - sz * 0.54, sz, sz * 0.72);
+        tc.drawImage(leafStamps[4 + (i % 2)], ex - sz * 0.38, ey - sz * 0.18, sz * 0.85, sz * 0.6);
+      });
+      geometries.forEach((g, i) => {
+        const sz = g.branch.parentId ? 175 : 245;
+        tc.save(); tc.globalAlpha = g.dormant ? 0.38 : 0.88;
+        tc.drawImage(leafStamps[2 + (i % 2)], g.end.x - sz / 2, g.end.y - sz * 0.5, sz, sz * 0.72);
+        if (!g.dormant) tc.drawImage(leafStamps[4 + (i % 2)], g.end.x - sz * 0.42, g.end.y - sz * 0.22, sz * 0.84, sz * 0.58);
+        tc.restore();
+      });
+
+      return {
+        key: getCacheKey(), bgCanvas, treeCanvas, geometries,
+        cloudStamps: [createCloudStamp(b, 701), createCloudStamp(b, 702), createCloudStamp(b, 703)]
+      };
+    }
+
+    function clampCamera() {
+      const safeW = Math.max(240, viewW), safeH = Math.max(320, viewH);
+      const minZoom = Math.max(safeH / WORLD_BOTTOM_Y, safeW / WORLD_W, 0.38);
+      const maxZoom = 2.8;
+      cam.targetZoom = Math.max(minZoom, Math.min(maxZoom, cam.targetZoom || minZoom));
+      cam.zoom = Math.max(minZoom, Math.min(maxZoom, cam.zoom || minZoom));
+      const clampPt = (px, py, z) => {
+        const hw = safeW / (2 * z), hh = safeH / (2 * z);
+        const minX = hw, maxX = WORLD_W - hw, minY = hh, maxY = WORLD_BOTTOM_Y - hh;
+        return {
+          x: minX > maxX ? TRUNK_X : Math.max(minX, Math.min(maxX, px)),
+          y: minY > maxY ? maxY : Math.max(minY, Math.min(maxY, py))
+        };
+      };
+      const t = clampPt(cam.targetX, cam.targetY, cam.targetZoom); cam.targetX = t.x; cam.targetY = t.y;
+      const c = clampPt(cam.x, cam.y, cam.zoom); cam.x = c.x; cam.y = c.y;
+    }
+
+    function focusCamera(branchId, level) {
+      if (!branchId || level === 'macro') {
+        cam.targetX = TRUNK_X; cam.targetY = 820;
+        cam.targetZoom = Math.max(viewH / WORLD_BOTTOM_Y, viewW / 1850, 0.52);
+        clampCamera(); return;
+      }
+      const g = sceneCache && sceneCache.geometries.find(it => it.branch.id === branchId);
+      if (g) {
+        cam.targetX = level === 'micro' ? g.end.x : (g.start.x + g.end.x) / 2;
+        cam.targetY = level === 'micro' ? g.end.y : (g.start.y + g.end.y) / 2;
+        cam.targetZoom = level === 'micro' ? 1.85 : 1.25;
+        clampCamera();
+      }
+    }
+
+    function triggerPulse(branchId, color, isQuestBurst) {
+      pulseAnim = { branchId, progress: 0, active: true, color: color || '#fef08a' };
+      const g = sceneCache && sceneCache.geometries.find(it => it.branch.id === branchId);
+      if (g && isQuestBurst) {
+        for (let i = 0; i < 24; i++) {
+          const ang = (Math.PI * 2 * i) / 24 + Math.random() * 0.2;
+          const sp = 1.6 + Math.random() * 3.2;
+          burstParticles.push({ x: g.end.x, y: g.end.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life: 1, col: color || '#7dd3fc' });
+        }
+      }
+    }
+
+    /* SOLVER KOLIZJI ETYKIET 2D AABB (28 iteracji) */
+    function resolveLabels(boxes, safeTop, safeBottom, w) {
+      const GAP = 8, SIDE = 10;
+      const clampBox = b => {
+        b.x = Math.max(SIDE + b.w / 2, Math.min(w - SIDE - b.w / 2, b.x));
+        b.y = Math.max(safeTop + b.h / 2, Math.min(safeBottom - b.h / 2, b.y));
+      };
+      boxes.forEach(clampBox);
+      for (let it = 0; it < 28; it++) {
+        let moved = false;
+        for (let i = 0; i < boxes.length; i++) {
+          for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i], b = boxes[j];
+            const ox = (a.w + b.w) / 2 + GAP - Math.abs(b.x - a.x);
+            const oy = (a.h + b.h) / 2 + GAP - Math.abs(b.y - a.y);
+            if (ox > 0 && oy > 0) {
+              moved = true;
+              if (oy <= ox * 1.15) {
+                const s = b.y >= a.y ? 1 : -1, d = oy / 2 + 0.6;
+                a.y -= s * d; b.y += s * d;
+              } else {
+                const s = b.x >= a.x ? 1 : -1, d = ox / 2 + 0.6;
+                a.x -= s * d; b.x += s * d;
+              }
+              clampBox(a); clampBox(b);
+            }
+          }
+        }
+        if (!moved) break;
+      }
+      return boxes;
+    }
+
+    function resizeCanvas() {
+      const rect = sceneWrap.getBoundingClientRect();
+      viewW = Math.max(240, rect.width || window.innerWidth);
+      viewH = Math.max(320, rect.height || window.innerHeight);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(viewW * dpr));
+      canvas.height = Math.max(1, Math.floor(viewH * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      clampCamera();
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => resizeCanvas()).observe(sceneWrap);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function renderLoop(time) {
+      const t = time * 0.001;
+      const b = BIOMES[state.activeBiomeId] || BIOMES.biome_emerald;
+      if (!sceneCache || sceneCache.key !== getCacheKey()) sceneCache = buildSceneCache();
+
+      cam.x += (cam.targetX - cam.x) * 0.1;
+      cam.y += (cam.targetY - cam.y) * 0.1;
+      cam.zoom += (cam.targetZoom - cam.zoom) * 0.1;
+      clampCamera();
+
+      ctx.fillStyle = b.skyTop;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      const toScreen = (wx, wy) => ({ x: (wx - cam.x) * cam.zoom + viewW / 2, y: (wy - cam.y) * cam.zoom + viewH / 2 });
+
+      ctx.save();
+      ctx.translate(viewW / 2, viewH / 2);
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-cam.x, -cam.y);
+
+      ctx.drawImage(sceneCache.bgCanvas, 0, 0, WORLD_W, WORLD_H);
+
+      // Gwiazdy
+      for (const s of stars) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.globalAlpha = (0.35 + 0.65 * Math.sin(t * 1.5 + s.p)) * 0.78;
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Chmury
+      const drift = Math.sin(t * 0.09) * 32;
+      ctx.drawImage(sceneCache.cloudStamps[0], -120 + drift, 510, 880, 440);
+      ctx.drawImage(sceneCache.cloudStamps[1], 1450 - drift * 0.8, 560, 820, 410);
+      ctx.drawImage(sceneCache.cloudStamps[2], 320 + drift * 0.5, 190, 680, 320);
+
+      // Drzewo
+      ctx.drawImage(sceneCache.treeCanvas, 0, 0, WORLD_W, WORLD_H);
+
+      const targets = [];
+
+      // Mosty synergii (Makro)
+      if (zoomLevel === 'macro' || cam.zoom < 1.25) {
+        const drawn = new Set();
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (const g of sceneCache.geometries) {
+          for (const sid of (g.branch.synergyIds || [])) {
+            const pk = [g.branch.id, sid].sort().join('__');
+            if (drawn.has(pk)) continue;
+            const other = sceneCache.geometries.find(o => o.branch.id === sid);
+            if (!other) continue;
+            drawn.add(pk);
+            ctx.setLineDash([7, 8]); ctx.lineDashOffset = -t * 22;
+            ctx.strokeStyle = b.goldAccent; ctx.globalAlpha = 0.42 + 0.14 * Math.sin(t * 2); ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.moveTo(g.end.x, g.end.y);
+            ctx.quadraticCurveTo((g.end.x + other.end.x) / 2, (g.end.y + other.end.y) / 2 - 80, other.end.x, other.end.y);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Kryształowa aura 50h+, Uśpienie, Słoje czasu, Owoce
+      for (const g of sceneCache.geometries) {
+        if (g.epoch.crystalAura && !g.dormant) {
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = '#7dd3fc'; ctx.globalAlpha = 0.12 + 0.06 * Math.sin(t * 2);
+          ctx.beginPath(); ctx.arc(g.end.x, g.end.y, 44, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        if (g.dormant) {
+          const pr = Math.max(4, 9 + ((t * 14) % 24));
+          ctx.strokeStyle = '#c084fc'; ctx.globalAlpha = Math.max(0, 0.65 - (pr - 9) / 36); ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(g.end.x, g.end.y, pr, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+        }
+        if (zoomLevel !== 'macro' || cam.zoom > 1.15) {
+          const brSes = state.sessions.filter(s => s.branchId === g.branch.id).slice(-8);
+          brSes.forEach((s, si) => {
+            const pt = evalCubic(g.start, g.cp1, g.cp2, g.end, 0.24 + (si / Math.max(1, brSes.length)) * 0.6);
+            ctx.fillStyle = '#fef9c3'; ctx.globalAlpha = 0.92;
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2); ctx.fill();
+            targets.push({ type: 'session', x: pt.x, y: pt.y, r: 22, data: s });
+          });
+        }
+        const brFruits = state.fruits.filter(f => f.branchId === g.branch.id && f.status === 'ready');
+        brFruits.slice(0, 3).forEach((fr, fi) => {
+          const fx = g.end.x + (fi - (Math.min(brFruits.length, 3) - 1) / 2) * 34;
+          const fy = g.end.y + 18 + Math.sin(t * 2.1 + fi) * 4;
+          const r = fr.tier === 'epoch' ? 16 : fr.tier === 'gold' ? 13 : 10;
+          const col = fr.tier === 'epoch' ? '#e0f2fe' : fr.tier === 'gold' ? '#fbbf24' : '#34d399';
+          ctx.strokeStyle = b.barkMid; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(fx, fy - r - 12); ctx.lineTo(fx, fy - r); ctx.stroke();
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = col; ctx.globalAlpha = 0.35 + 0.14 * Math.sin(t * 3 + fi);
+          ctx.beginPath(); ctx.arc(fx, fy, r * 2.3, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(fx, fy, r, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+          targets.push({ type: 'fruit', x: fx, y: fy, r: 26, data: fr });
+        });
+      }
+
+      // Jezioro + refleksy
+      const wg = ctx.createLinearGradient(0, GROUND_SHORE_Y, 0, WORLD_BOTTOM_Y);
+      wg.addColorStop(0, b.waterShallow); wg.addColorStop(0.45, b.waterMid); wg.addColorStop(1, b.waterDark);
+      ctx.fillStyle = wg; ctx.fillRect(0, GROUND_SHORE_Y, WORLD_W, WORLD_H - GROUND_SHORE_Y);
+
+      const gl = ctx.createRadialGradient(TRUNK_X, GROUND_SHORE_Y + 46, 12, TRUNK_X, GROUND_SHORE_Y + 55, 290);
+      gl.addColorStop(0, b.waterGlowCore); gl.addColorStop(0.35, b.waterRippleB); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45 + 0.1 * Math.sin(t * 2.2);
+      ctx.fillStyle = gl; ctx.fillRect(TRUNK_X - 310, GROUND_SHORE_Y, 620, 240);
+      for (let i = 0; i < 10; i++) {
+        const ry = GROUND_SHORE_Y + 14 + i * 20;
+        const rw = Math.max(20, 280 - i * 22 + Math.sin(t * 1.9 + i) * 30);
+        ctx.fillStyle = i % 2 === 0 ? b.waterRippleB : b.waterRippleA;
+        ctx.globalAlpha = Math.max(0.08, 0.34 - i * 0.025);
+        ctx.beginPath(); ctx.ellipse(TRUNK_X, ry, rw, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+
+      // Skały pierwszego planu
+      const drawRock = pts => {
+        ctx.fillStyle = b.rockDark; ctx.strokeStyle = b.rockRim; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      };
+      drawRock([[0, WORLD_H], [0, 990], [260, 1085], [475, 1210], [665, 1345], [840, WORLD_H]]);
+      drawRock([[WORLD_W, WORLD_H], [WORLD_W, 955], [2080, 1060], [1845, 1185], [1645, 1330], [1480, WORLD_H]]);
+
+      // Świetliki
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (const f of fireflies) {
+        f.x += f.vx; f.y += f.vy; if (f.y < 180) f.y = 1180;
+        ctx.fillStyle = b.particleColor; ctx.globalAlpha = f.a * (0.5 + 0.5 * Math.sin(t * 2 + f.x * 0.02));
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      }
+      // Rozbłysk cząsteczek po ukończeniu questu
+      for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const p = burstParticles[i];
+        p.x += p.vx; p.y += p.vy; p.life -= 0.022;
+        if (p.life <= 0) { burstParticles.splice(i, 1); continue; }
+        ctx.fillStyle = p.col; ctx.globalAlpha = p.life;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 4 * p.life, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+
+      // Impuls od korzeni
+      if (pulseAnim && pulseAnim.active) {
+        pulseAnim.progress += 0.017;
+        const g = sceneCache.geometries.find(it => it.branch.id === pulseAnim.branchId);
+        if (g && pulseAnim.progress <= 1.15) {
+          const p = Math.min(1, pulseAnim.progress);
+          const pt = p < 0.42
+            ? { x: TRUNK_X, y: GROUND_SHORE_Y - (GROUND_SHORE_Y - 640) * (p / 0.42) }
+            : evalCubic(g.start, g.cp1, g.cp2, g.end, (p - 0.42) / 0.58);
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = pulseAnim.color; ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.arc(pt.x, pt.y, 13, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 0.32; ctx.beginPath(); ctx.arc(pt.x, pt.y, 38, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else { pulseAnim.active = false; }
+      }
+
+      ctx.restore();
+
+      // Solver etykiet AABB (z diamentowym znacznikiem aktywnych questów!)
+      hitTargets = targets;
+      if (labelMode !== 'hidden') {
+        const raw = [];
+        for (const g of sceneCache.geometries) {
+          const isMain = g.branch.parentId === null;
+          if (labelMode === 'main' && !isMain && g.branch.parentId !== selectedBranchId && zoomLevel === 'macro') continue;
+          const anchor = toScreen(g.end.x, g.end.y - 14);
+          const qCount = state.quests.filter(q => q.branchId === g.branch.id && !q.completed).length;
+          const title = g.branch.title;
+          const meta = g.dormant ? 'uśp.' : formatShort(g.eff);
+          ctx.font = isMain ? '600 12px system-ui, sans-serif' : '500 11px system-ui, sans-serif';
+          const qExtra = qCount > 0 ? 22 : 0;
+          const w = Math.ceil(ctx.measureText(title).width + ctx.measureText(meta).width + 38 + qExtra);
+          raw.push({
+            branch: g.branch, anchorX: anchor.x, anchorY: anchor.y,
+            x: anchor.x + (g.end.x < TRUNK_X ? -14 : 14), y: anchor.y - 8, w, h: isMain ? 26 : 22,
+            title, meta, dormant: g.dormant, qCount, isMain,
+            hasFruit: state.fruits.some(f => f.branchId === g.branch.id && f.status === 'ready')
+          });
+        }
+        screenLabels = resolveLabels(raw, 68, viewH - 72, viewW);
+        for (const box of screenLabels) {
+          if (Math.hypot(box.x - box.anchorX, box.y - box.anchorY) > 14) {
+            ctx.strokeStyle = box.branch.colorHex; ctx.globalAlpha = 0.45; ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.moveTo(box.anchorX, box.anchorY); ctx.lineTo(box.x, box.y); ctx.stroke(); ctx.globalAlpha = 1;
+          }
+          const rx = box.x - box.w / 2, ry = box.y - box.h / 2;
+          ctx.fillStyle = 'rgba(4, 17, 20, 0.92)';
+          ctx.strokeStyle = box.branch.id === selectedBranchId ? '#fff' : box.branch.colorHex;
+          ctx.lineWidth = box.branch.id === selectedBranchId ? 1.8 : 1.1;
+          drawRoundRect(ctx, rx, ry, box.w, box.h, box.h / 2); ctx.fill(); ctx.stroke();
+
+          ctx.fillStyle = box.dormant ? '#c084fc' : box.hasFruit ? '#fbbf24' : box.branch.colorHex;
+          ctx.beginPath(); ctx.arc(rx + 11, box.y, 3.2, 0, Math.PI * 2); ctx.fill();
+
+          ctx.font = box.isMain ? '600 12px system-ui, sans-serif' : '500 11px system-ui, sans-serif';
+          ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = '#f8fafc';
+          ctx.fillText(box.title, rx + 20, box.y + 0.5);
+
+          let rightX = rx + box.w - 10;
+          if (box.qCount > 0) {
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.moveTo(rightX - 7, box.y - 6); ctx.lineTo(rightX - 1, box.y);
+            ctx.lineTo(rightX - 7, box.y + 6); ctx.lineTo(rightX - 13, box.y);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#1c1200'; ctx.font = '700 8.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(String(box.qCount), rightX - 7, box.y + 0.5);
+            rightX -= 19;
+          }
+          ctx.font = '500 10.5px system-ui, sans-serif'; ctx.textAlign = 'right';
+          ctx.fillStyle = box.dormant ? '#d8b4fe' : '#9ec0ba';
+          ctx.fillText(box.meta, rightX, box.y + 0.5);
+        }
+      } else { screenLabels = []; }
+
+      requestAnimationFrame(renderLoop);
+    }
+    requestAnimationFrame(renderLoop);
+
+    /* ========================================================================
+     * 7. INTERAKCJE CANVASU (pan, zoom, pinch, klikanie)
+     * ======================================================================== */
+    function toWorld(clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      return { x: (clientX - r.left - viewW / 2) / cam.zoom + cam.x, y: (clientY - r.top - viewH / 2) / cam.zoom + cam.y };
+    }
+
+    function onTapCanvas(clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      const lx = clientX - r.left, ly = clientY - r.top;
+
+      for (const box of screenLabels) {
+        if (lx >= box.x - box.w / 2 && lx <= box.x + box.w / 2 && ly >= box.y - box.h / 2 && ly <= box.y + box.h / 2) {
+          openBranchDetail(box.branch.id, true); return;
+        }
+      }
+      const pt = toWorld(clientX, clientY);
+      for (const t of hitTargets) {
+        if (Math.hypot(pt.x - t.x, pt.y - t.y) <= t.r / Math.min(1.5, Math.max(0.5, cam.zoom))) {
+          inspectedNode = t; renderNodePopover(); return;
+        }
+      }
+      let best = null, bestD = 42;
+      for (const g of (sceneCache ? sceneCache.geometries : [])) {
+        const d = Math.min(distToSeg(pt, g.start, g.cp1), distToSeg(pt, g.cp1, g.cp2), distToSeg(pt, g.cp2, g.end));
+        if (d < bestD) { bestD = d; best = g; }
+      }
+      if (best) openBranchDetail(best.branch.id, true);
+    }
+
+    canvas.addEventListener('pointerdown', e => { pointer.dragging = true; pointer.moved = false; pointer.lastX = e.clientX; pointer.lastY = e.clientY; });
+    canvas.addEventListener('pointermove', e => {
+      if (!pointer.dragging) return;
+      const dx = e.clientX - pointer.lastX, dy = e.clientY - pointer.lastY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) pointer.moved = true;
+      cam.targetX -= dx / cam.zoom; cam.targetY -= dy / cam.zoom; clampCamera();
+      pointer.lastX = e.clientX; pointer.lastY = e.clientY;
+    });
+    canvas.addEventListener('pointerup', e => { if (pointer.dragging && !pointer.moved) onTapCanvas(e.clientX, e.clientY); pointer.dragging = false; });
+    canvas.addEventListener('pointercancel', () => { pointer.dragging = false; });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      cam.targetZoom *= e.deltaY < 0 ? 1.12 : 0.89; clampCamera();
+    }, { passive: false });
+    canvas.addEventListener('touchmove', e => {
+      if (e.touches.length === 2) {
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        if (pointer.pinchDist > 0 && d > 0) { cam.targetZoom *= d / pointer.pinchDist; clampCamera(); }
+        pointer.pinchDist = d;
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', () => { pointer.pinchDist = 0; });
+
+    /* ========================================================================
+     * 8. AKCJE DOMENOWE (Sesje, Questy, Owoce, Kosmetyki)
+     * ======================================================================== */
+    function addStudyMinutes(branchId, minutes, mode, note, nextStep) {
+      const m = Math.max(1, Math.round(minutes));
+      const now = new Date().toISOString();
+      const br = state.branches.find(b => b.id === branchId);
+      if (!br) return [];
+      br.totalMinutes += m;
+      br.lastSessionAt = now;
+      if (nextStep !== undefined && nextStep.trim()) br.nextStepNote = nextStep.trim();
+
+      state.sessions.unshift({ id: genId('ses'), branchId, startedAt: now, durationMinutes: m, mode, note: (note || '').trim(), nextStep: nextStep });
+
+      // Auto-postęp dla aktywnych questów z targetMinutes > 0
+      state.quests.forEach(q => {
+        if (q.branchId === branchId && !q.completed && q.targetMinutes > 0) {
+          q.progressMinutes = Math.min(q.targetMinutes, (q.progressMinutes || 0) + m);
+        }
+      });
+
+      const root = br.parentId ? (state.branches.find(b => b.id === br.parentId) || br) : br;
+      const eff = getEffectiveMinutes(root, state.branches, state.sumSubBranches);
+      const newFruits = syncFruitsForBranch(root, eff, state.fruits);
+      if (newFruits.length > 0) {
+        state.fruits.unshift(...newFruits);
+        if (state.soundEnabled) audio.fruit();
+      } else if (state.soundEnabled) {
+        audio.pulse();
+      }
+
+      saveState();
+      triggerPulse(branchId, '#fef08a', false);
+      renderUI();
+      showToast('+' + m + ' Iskier zapisano w LeTree!');
+      return newFruits;
+    }
+
+    function toggleQuestComplete(questId) {
+      const q = state.quests.find(x => x.id === questId);
+      if (!q) return;
+      q.completed = !q.completed;
+      q.completedAt = q.completed ? new Date().toISOString() : undefined;
+      if (q.completed) {
+        if (q.bonusSparks > 0) {
+          const br = state.branches.find(b => b.id === q.branchId);
+          if (br) {
+            br.totalMinutes += q.bonusSparks;
+            br.lastSessionAt = new Date().toISOString();
+          }
+        }
+        if (state.soundEnabled) audio.quest();
+        triggerPulse(q.branchId, '#7dd3fc', true);
+        showToast('Quest ukończony!' + (q.bonusSparks > 0 ? ' (+' + q.bonusSparks + ' Iskier)' : ''));
+      }
+      saveState();
+      renderUI();
+    }
+
+    function openBranchDetail(branchId, shouldZoom) {
+      selectedBranchId = branchId;
+      viewingBranchDetail = true;
+      activeTab = 'branches';
+      if (panelCollapsed) { panelCollapsed = false; syncPanelState(); }
+      if (shouldZoom) { zoomLevel = 'meso'; focusCamera(branchId, 'meso'); syncZoomButtons(); }
+      renderUI();
+    }
+
+    /* ========================================================================
+     * 9. TRYB SKUPIENIA
+     * ======================================================================== */
+    function startFocus(branchId) {
+      focus = { active: true, branchId, mode: focus.mode || 'pomodoro', paused: false, elapsedSec: 0, timerId: null };
+      if (focus.timerId) clearInterval(focus.timerId);
+      focus.timerId = setInterval(() => {
+        if (focus.active && !focus.paused) { focus.elapsedSec++; renderFocusOverlay(); }
+      }, 1000);
+      renderFocusOverlay();
+    }
+
+    function finishFocus() {
+      if (focus.timerId) clearInterval(focus.timerId);
+      const mins = Math.max(1, Math.round(focus.elapsedSec / 60));
+      const branchId = focus.branchId;
+      const mode = focus.mode;
+      focus.active = false;
+      renderFocusOverlay();
+      const newFruits = addStudyMinutes(branchId, mins, mode, 'Sesja w trybie skupienia');
+      openSummaryModal(branchId, mins, newFruits);
+    }
+
+    function renderFocusOverlay() {
+      const el = document.getElementById('focusOverlay');
+      if (!focus.active) { el.classList.add('hidden'); return; }
+      el.classList.remove('hidden');
+      const br = state.branches.find(b => b.id === focus.branchId);
+      const mm = String(Math.floor(focus.elapsedSec / 60)).padStart(2, '0');
+      const ss = String(focus.elapsedSec % 60).padStart(2, '0');
+      el.innerHTML = `
+        <div class="small" style="letter-spacing:1.4px;text-transform:uppercase;color:var(--accent);font-weight:700;">LeTree · Tryb skupienia</div>
+        <h2 style="font-size:22px;">${esc(br ? br.title : 'Nauka')}</h2>
+        <div class="flex-wrap" style="justify-content:center;">
+          ${['pomodoro', 'deep', 'stopwatch'].map(m => `
+            <button class="pill-btn ${focus.mode === m ? 'active' : ''}" data-fmode="${m}">
+              ${m === 'pomodoro' ? 'Pomodoro 25/5' : m === 'deep' ? 'Deep Work 50/10' : 'Stoper'}
+            </button>`).join('')}
+        </div>
+        <div class="focus-clock">${mm}:${ss}</div>
+        <div class="muted">1 min = 1 Iskra</div>
+        <div class="row-start" style="gap:12px;">
+          <button id="focusPauseBtn" class="btn-secondary">${focus.paused ? ICONS.play + ' Wznów' : ICONS.pause + ' Pauza'}</button>
+          <button id="focusStopBtn" class="btn-primary">${ICONS.stop} Zakończ i zapisz</button>
+        </div>`;
+      el.querySelectorAll('[data-fmode]').forEach(btn => btn.onclick = () => { focus.mode = btn.dataset.fmode; renderFocusOverlay(); });
+      document.getElementById('focusPauseBtn').onclick = () => { focus.paused = !focus.paused; renderFocusOverlay(); };
+      document.getElementById('focusStopBtn').onclick = finishFocus;
+    }
+
+    /* ========================================================================
+     * 10. MODALE
+     * ======================================================================== */
+    const modalRoot = document.getElementById('modalRoot');
+    function closeModal() { modalRoot.classList.add('hidden'); modalRoot.innerHTML = ''; }
+    modalRoot.addEventListener('click', e => { if (e.target === modalRoot) closeModal(); });
+
+    function openNewBranchModal(parentId) {
+      let color = '#34d399';
+      modalRoot.classList.remove('hidden');
+      modalRoot.innerHTML = `
+        <div class="modal-box">
+          <div class="row"><h3>${parentId ? 'Nowa podgałąź' : 'Zasadź nową gałąź'}</h3><button id="mClose" class="icon-btn">${ICONS.x}</button></div>
+          <div><label class="field-label">Nazwa umiejętności</label><input id="nbTitle" class="input" placeholder="np. Historia sztuki, Python..." /></div>
+          <div><label class="field-label">Opis (opcjonalnie)</label><input id="nbDesc" class="input" placeholder="Krótki cel gałęzi" /></div>
+          <div><label class="field-label">Kolor nici</label>
+            <div class="row-start">${['#34d399','#38bdf8','#fbbf24','#c084fc','#fb7185'].map(c => `<button class="color-swatch ${c===color?'selected':''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div>
+          </div>
+          <div class="grid-2"><button id="mCancel" class="btn-secondary">Anuluj</button><button id="mSave" class="btn-primary">Zasadź</button></div>
+        </div>`;
+      modalRoot.querySelectorAll('[data-c]').forEach(sw => sw.onclick = () => {
+        color = sw.dataset.c;
+        modalRoot.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('selected', x === sw));
+      });
+      document.getElementById('mClose').onclick = document.getElementById('mCancel').onclick = closeModal;
+      document.getElementById('mSave').onclick = () => {
+        const title = document.getElementById('nbTitle').value.trim();
+        if (!title) return;
+        const br = {
+          id: genId('br'), parentId: parentId || null, title,
+          description: document.getElementById('nbDesc').value.trim(),
+          colorHex: color, auraId: null, positionSeed: Math.floor(Math.random() * 999999),
+          totalMinutes: 0, lastSessionAt: new Date().toISOString(), nextStepNote: '',
+          synergyIds: [], plannedRewards: {}, createdAt: new Date().toISOString()
+        };
+        state.branches.push(br); saveState(); closeModal(); openBranchDetail(br.id, true);
+        showToast('Zasadzono: ' + title);
+      };
+    }
+
+    function openOfflineModal(branchId) {
+      const br = state.branches.find(b => b.id === branchId); if (!br) return;
+      modalRoot.classList.remove('hidden');
+      modalRoot.innerHTML = `
+        <div class="modal-box">
+          <div class="row"><h3>Dodaj czas offline</h3><button id="mClose" class="icon-btn">${ICONS.x}</button></div>
+          <div class="muted">${esc(br.title)} (1 min = 1 Iskra)</div>
+          <div><label class="field-label">Liczba minut</label><input id="offMin" type="number" min="1" value="25" class="input" /></div>
+          <div><label class="field-label">Notatka (opcjonalnie)</label><textarea id="offNote" class="textarea" placeholder="Co konkretnie opanowałeś?"></textarea></div>
+          <div class="grid-2"><button id="mCancel" class="btn-secondary">Anuluj</button><button id="mSave" class="btn-primary">Zapisz</button></div>
+        </div>`;
+      document.getElementById('mClose').onclick = document.getElementById('mCancel').onclick = closeModal;
+      document.getElementById('mSave').onclick = () => {
+        const m = Math.max(1, Number(document.getElementById('offMin').value) || 1);
+        const note = document.getElementById('offNote').value;
+        addStudyMinutes(branchId, m, 'manual', note);
+        closeModal();
+      };
+    }
+
+    function openQuestModal(presetBranchId, existingQuest) {
+      const branches = state.branches;
+      if (branches.length === 0) { showToast('Najpierw zasadź gałąź.'); return; }
+      const q = existingQuest || null;
+      const bId = q ? q.branchId : (presetBranchId || branches[0].id);
+      modalRoot.classList.remove('hidden');
+      modalRoot.innerHTML = `
+        <div class="modal-box">
+          <div class="row"><h3>${q ? 'Edytuj quest' : 'Nowy quest'}</h3><button id="mClose" class="icon-btn">${ICONS.x}</button></div>
+          <div><label class="field-label">Gałąź</label>
+            <select id="qBr" class="select">${branches.map(b => `<option value="${b.id}" ${b.id===bId?'selected':''}>${esc(b.title)}</option>`).join('')}</select>
+          </div>
+          <div><label class="field-label">Tytuł questa</label><input id="qTitle" class="input" value="${esc(q ? q.title : '')}" placeholder="np. Przeczytać rozdział 3" /></div>
+          <div><label class="field-label">Opis (opcjonalnie)</label><textarea id="qDesc" class="textarea" placeholder="Szczegóły zadania...">${esc(q ? q.description : '')}</textarea></div>
+          <div class="grid-2">
+            <div><label class="field-label">Cel czasowy (min, 0=brak)</label><input id="qTarget" type="number" min="0" value="${q ? q.targetMinutes : 60}" class="input" /></div>
+            <div><label class="field-label">Bonus Iskier (0–180)</label><input id="qBonus" type="number" min="0" max="180" value="${q ? q.bonusSparks : 30}" class="input" /></div>
+          </div>
+          <div class="grid-2">
+            <div><label class="field-label">Priorytet</label>
+              <select id="qPrio" class="select">
+                <option value="easy" ${q&&q.priority==='easy'?'selected':''}>Łatwy</option>
+                <option value="medium" ${!q||q.priority==='medium'?'selected':''}>Średni</option>
+                <option value="main" ${q&&q.priority==='main'?'selected':''}>Główny</option>
+              </select>
+            </div>
+            <div><label class="field-label">Nagroda (opcjonalnie)</label><input id="qRew" class="input" value="${esc(q ? q.rewardLabel : '')}" placeholder="np. Kawa" /></div>
+          </div>
+          <div class="grid-2"><button id="mCancel" class="btn-secondary">Anuluj</button><button id="mSave" class="btn-primary">${q ? 'Zapisz zmiany' : 'Dodaj quest'}</button></div>
+        </div>`;
+      document.getElementById('mClose').onclick = document.getElementById('mCancel').onclick = closeModal;
+      document.getElementById('mSave').onclick = () => {
+        const title = document.getElementById('qTitle').value.trim();
+        if (!title) return;
+        const target = Math.max(0, Number(document.getElementById('qTarget').value) || 0);
+        const bonus = Math.max(0, Math.min(180, Number(document.getElementById('qBonus').value) || 0));
+        if (q) {
+          q.branchId = document.getElementById('qBr').value;
+          q.title = title;
+          q.description = document.getElementById('qDesc').value.trim();
+          q.targetMinutes = target;
+          q.bonusSparks = bonus;
+          q.priority = document.getElementById('qPrio').value;
+          q.rewardLabel = document.getElementById('qRew').value.trim();
+        } else {
+          state.quests.unshift({
+            id: genId('q'),
+            branchId: document.getElementById('qBr').value,
+            title,
+            description: document.getElementById('qDesc').value.trim(),
+            targetMinutes: target,
+            progressMinutes: 0,
+            bonusSparks: bonus,
+            rewardLabel: document.getElementById('qRew').value.trim(),
+            priority: document.getElementById('qPrio').value,
+            completed: false,
+            createdAt: new Date().toISOString()
+          });
+        }
+        saveState(); closeModal(); renderUI(); showToast(q ? 'Quest zaktualizowany.' : 'Dodano nowy quest!');
+      };
+    }
+
+    function openSummaryModal(branchId, mins, newFruits) {
+      const br = state.branches.find(b => b.id === branchId); if (!br) return;
+      modalRoot.classList.remove('hidden');
+      modalRoot.innerHTML = `
+        <div class="modal-box">
+          <div style="text-align:center;">
+            <div style="color:var(--gold);font-size:13px;font-weight:700;">Sesja ukończona!</div>
+            <h2 style="font-size:20px;margin:4px 0;">+${mins} Iskier</h2>
+            <div class="muted">${esc(br.title)}</div>
+          </div>
+          ${newFruits.length > 0 ? `<div class="card" style="border-color:var(--gold);"><div class="small" style="color:var(--gold);font-weight:700;">Dojrzał nowy owoc!</div>${newFruits.map(f => `<div>${esc(f.label)}</div>`).join('')}</div>` : ''}
+          <div><label class="field-label">Co konkretnie opanowałeś?</label><textarea id="sumNote" class="textarea" placeholder="Zapisze się w Słojach czasu..."></textarea></div>
+          <div><label class="field-label">Następny krok dla przyszłego siebie</label><input id="sumNext" class="input" value="${esc(br.nextStepNote || '')}" /></div>
+          <div class="grid-2"><button id="mCancel" class="btn-secondary">Pomiń</button><button id="mSave" class="btn-primary">Zapisz notatkę</button></div>
+        </div>`;
+      document.getElementById('mCancel').onclick = closeModal;
+      document.getElementById('mSave').onclick = () => {
+        const note = document.getElementById('sumNote').value.trim();
+        const next = document.getElementById('sumNext').value.trim();
+        if (state.sessions[0] && state.sessions[0].branchId === branchId && note) state.sessions[0].note = note;
+        if (next) br.nextStepNote = next;
+        saveState(); closeModal(); renderUI();
+      };
+    }
+
+    /* ========================================================================
+     * 11. RENDEROWANIE PRAWEGO MENU I POPOVERA
+     * ======================================================================== */
+    function renderNodePopover() {
+      const el = document.getElementById('nodePopover');
+      if (!inspectedNode) { el.classList.add('hidden'); return; }
+      el.classList.remove('hidden');
+      if (inspectedNode.type === 'session') {
+        const s = inspectedNode.data;
+        el.innerHTML = `<div class="row"><span class="small" style="color:var(--accent);font-weight:700;">Słój czasu</span><button id="popX" class="icon-btn">${ICONS.x}</button></div>
+          <div style="font-weight:700;margin:4px 0;">${formatShort(s.durationMinutes)} · ${esc(s.mode)}</div>
+          <div class="muted">${new Date(s.startedAt).toLocaleDateString('pl-PL')}</div>
+          <p style="font-size:12.5px;margin-top:6px;">${esc(s.note || 'Brak notatki.')}</p>`;
+      } else {
+        const f = inspectedNode.data;
+        const tierName = f.tier === 'epoch' ? 'Owoc Epoki (50h)' : f.tier === 'gold' ? 'Złoty Owoc (20h)' : 'Mały Owoc (10h)';
+        el.innerHTML = `<div class="row"><span class="small" style="color:var(--gold);font-weight:700;">${tierName}</span><button id="popX" class="icon-btn">${ICONS.x}</button></div>
+          <div style="font-weight:700;margin:6px 0 10px;">${esc(f.label)}</div>
+          <div class="grid-2"><button id="popClaim" class="btn-primary">Odbierz</button><button id="popBank" class="btn-secondary">Do Banku</button></div>`;
+        document.getElementById('popClaim').onclick = () => { f.status = 'claimed'; f.resolvedAt = new Date().toISOString(); if (state.soundEnabled) audio.fruit(); saveState(); inspectedNode = null; renderNodePopover(); renderUI(); };
+        document.getElementById('popBank').onclick = () => { f.status = 'banked'; saveState(); inspectedNode = null; renderNodePopover(); renderUI(); };
+      }
+      document.getElementById('popX').onclick = () => { inspectedNode = null; renderNodePopover(); };
+    }
+
+    function renderQuestCard(q, showBranchName) {
+      const br = state.branches.find(b => b.id === q.branchId);
+      const pct = q.targetMinutes > 0 ? Math.min(100, Math.round((q.progressMinutes / q.targetMinutes) * 100)) : 0;
+      const ready = q.targetMinutes > 0 && q.progressMinutes >= q.targetMinutes && !q.completed;
+      const prioLabel = q.priority === 'main' ? 'Główny' : q.priority === 'easy' ? 'Łatwy' : 'Średni';
+      return `
+        <div class="card quest-item prio-${q.priority} ${q.completed ? 'done' : ''}">
+          <div class="row" style="align-items:flex-start;">
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:13.5px;font-weight:700;${q.completed ? 'text-decoration:line-through;' : ''}">${esc(q.title)}</div>
+              ${showBranchName && br ? `<div class="small" style="color:${br.colorHex};margin-top:2px;">● ${esc(br.title)}</div>` : ''}
+            </div>
+            <span class="badge ${q.priority==='main'?'badge-gold':q.priority==='easy'?'badge-active':'badge-quest'}">${prioLabel}</span>
+          </div>
+          ${q.description ? `<p class="muted" style="margin-top:5px;">${esc(q.description)}</p>` : ''}
+          ${q.targetMinutes > 0 ? `
+            <div style="margin-top:8px;">
+              <div class="row small muted" style="margin-bottom:3px;">
+                <span>Postęp: ${formatShort(q.progressMinutes)} / ${formatShort(q.targetMinutes)}</span>
+                <span style="${ready ? 'color:var(--gold);font-weight:700;' : ''}">${ready ? 'Gotowy!' : pct + '%'}</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${ready ? 'var(--gold)' : 'var(--epoch)'};"></div></div>
+            </div>` : ''}
+          <div class="flex-wrap" style="margin-top:8px;align-items:center;">
+            ${q.bonusSparks > 0 ? `<span class="badge badge-gold">+${q.bonusSparks} Iskier</span>` : ''}
+            ${q.rewardLabel ? `<span class="badge badge-epoch">${esc(q.rewardLabel)}</span>` : ''}
+          </div>
+          <div class="row" style="margin-top:9px;">
+            <button class="${q.completed ? 'btn-secondary' : 'btn-primary'}" style="padding:6px 10px;font-size:11.5px;" data-qtoggle="${q.id}">
+              ${ICONS.check} ${q.completed ? 'Przywróć' : 'Ukończ'}
+            </button>
+            <div class="row-start">
+              ${showBranchName ? `<button class="pill-btn" data-qshow="${q.branchId}">Pokaż</button>` : ''}
+              <button class="pill-btn" data-qedit="${q.id}">Edytuj</button>
+              <button class="icon-btn" style="color:var(--danger);" data-qdel="${q.id}" title="Usuń">${ICONS.trash}</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function wireQuestActions(container) {
+      container.querySelectorAll('[data-qtoggle]').forEach(b => b.onclick = () => toggleQuestComplete(b.dataset.qtoggle));
+      container.querySelectorAll('[data-qshow]').forEach(b => b.onclick = () => openBranchDetail(b.dataset.qshow, true));
+      container.querySelectorAll('[data-qedit]').forEach(b => b.onclick = () => {
+        const q = state.quests.find(x => x.id === b.dataset.qedit); if (q) openQuestModal(q.branchId, q);
+      });
+      container.querySelectorAll('[data-qdel]').forEach(b => b.onclick = () => {
+        state.quests = state.quests.filter(x => x.id !== b.dataset.qdel); saveState(); renderUI(); showToast('Usunięto quest.');
+      });
+    }
+
+    function renderBranchDetailView(body, br) {
+      const eff = getEffectiveMinutes(br, state.branches, state.sumSubBranches);
+      const dormant = isBranchDormant(br, state.branches, state.sumSubBranches);
+      const daysOff = getDaysInactive(br.lastSessionAt);
+      const epoch = getEpochInfo(eff);
+      const subs = state.branches.filter(b => b.parentId === br.id);
+      const brQuests = state.quests.filter(q => q.branchId === br.id);
+      const brSessions = state.sessions.filter(s => s.branchId === br.id);
+      const others = state.branches.filter(b => b.parentId === null && b.id !== br.id);
+
+      body.innerHTML = `
+        <button id="backToList" class="pill-btn" style="align-self:flex-start;margin-bottom:2px;">${ICONS.back} Wszystkie gałęzie</button>
+        <div class="card">
+          <div class="row">
+            <div class="row-start"><span class="dot" style="background:${br.colorHex}"></span><h2 style="font-size:18px;">${esc(br.title)}</h2></div>
+            <span class="badge ${dormant ? 'badge-dormant' : 'badge-active'}">${dormant ? 'Uśpiona · ' + daysOff + 'd' : 'Aktywna'}</span>
+          </div>
+          <div class="muted" style="margin-top:4px;">${epoch.label} · ${formatDurationSparks(eff)}</div>
+          <div style="margin-top:10px;">
+            <label class="field-label" style="color:var(--accent);font-weight:700;">Następny krok</label>
+            <input id="brNextInput" class="input" value="${esc(br.nextStepNote || '')}" placeholder="Krótki następny krok..." />
+          </div>
+          <div class="grid-2" style="margin-top:10px;">
+            <button id="brStartBtn" class="btn-primary">${ICONS.play} Sesja</button>
+            <button id="brOfflineBtn" class="btn-secondary">${ICONS.clock} Offline</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">Postęp do owoców (10h / 20h / 50h)</div>
+          ${['small','gold','epoch'].map(tier => {
+            const step = FRUIT_THRESHOLDS[tier], pct = ((eff % step) / step) * 100;
+            const col = tier === 'small' ? '#34d399' : tier === 'gold' ? '#fbbf24' : '#7dd3fc';
+            const lbl = tier === 'small' ? 'Mały Owoc (10h)' : tier === 'gold' ? 'Złoty Owoc (20h)' : 'Owoc Epoki (50h)';
+            return `<div style="margin-bottom:7px;">
+              <div class="row small" style="margin-bottom:3px;"><span>${lbl}</span><span class="muted">${Math.round(pct)}%</span></div>
+              <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${col};"></div></div>
+            </div>`;
+          }).join('')}
+        </div>
+
+        <div class="card">
+          <div class="row" style="margin-bottom:6px;">
+            <div class="section-title" style="margin:0;">Questy gałęzi (${brQuests.filter(q=>!q.completed).length} akt.)</div>
+            <button id="brAddQuestBtn" class="pill-btn" style="color:var(--accent);">${ICONS.plus} Quest</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${brQuests.length ? brQuests.map(q => renderQuestCard(q, false)).join('') : '<div class="muted">Brak questów na tej gałęzi.</div>'}
+          </div>
+        </div>
+
+        ${br.parentId === null ? `
+        <div class="card">
+          <div class="row" style="margin-bottom:6px;">
+            <div class="section-title" style="margin:0;">Podgałęzie (${subs.length})</div>
+            <button id="brAddSubBtn" class="pill-btn" style="color:var(--accent);">${ICONS.plus} Podgałąź</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            ${subs.map(s => `<button class="row card card-click" style="padding:8px 10px;" data-openbr="${s.id}">
+              <span class="row-start"><span class="dot" style="background:${s.colorHex}"></span>${esc(s.title)}</span>
+              <span class="muted">${formatShort(s.totalMinutes)}</span></button>`).join('') || '<div class="muted">Brak podgałęzi.</div>'}
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">Sploty synergii</div>
+          <div class="flex-wrap">
+            ${others.map(o => {
+              const on = (br.synergyIds || []).includes(o.id);
+              return `<button class="pill-btn ${on ? 'active' : ''}" data-syn="${o.id}">${ICONS.link} ${esc(o.title)}</button>`;
+            }).join('') || '<div class="muted">Dodaj więcej głównych gałęzi.</div>'}
+          </div>
+        </div>` : ''}
+
+        <div class="card">
+          <div class="section-title">Planowane nagrody</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <input class="input" data-plan="small" value="${esc((br.plannedRewards||{}).small||'')}" placeholder="Mały Owoc (10h)..." />
+            <input class="input" data-plan="gold" value="${esc((br.plannedRewards||{}).gold||'')}" placeholder="Złoty Owoc (20h)..." />
+            <input class="input" data-plan="epoch" value="${esc((br.plannedRewards||{}).epoch||'')}" placeholder="Owoc Epoki (50h)..." />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">Słoje czasu (ostatnie sesje)</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            ${brSessions.slice(0, 6).map(s => `
+              <div style="background:rgba(255,255,255,0.04);border-radius:10px;padding:8px;">
+                <div class="row small muted"><span>${new Date(s.startedAt).toLocaleDateString('pl-PL')} · ${esc(s.mode)}</span><span>${formatShort(s.durationMinutes)}</span></div>
+                <div style="font-size:12.5px;margin-top:2px;">${esc(s.note || 'Sesja nauki')}</div>
+              </div>`).join('') || '<div class="muted">Brak zapisanych sesji.</div>'}
+          </div>
+        </div>
+
+        <button id="brDeleteBtn" class="btn-danger">${ICONS.trash} Usuń gałąź</button>
+      `;
+
+      document.getElementById('backToList').onclick = () => { viewingBranchDetail = false; renderUI(); };
+      document.getElementById('brNextInput').onchange = e => { br.nextStepNote = e.target.value; saveState(); };
+      document.getElementById('brStartBtn').onclick = () => startFocus(br.id);
+      document.getElementById('brOfflineBtn').onclick = () => openOfflineModal(br.id);
+      document.getElementById('brAddQuestBtn').onclick = () => openQuestModal(br.id, null);
+      const subBtn = document.getElementById('brAddSubBtn');
+      if (subBtn) subBtn.onclick = () => openNewBranchModal(br.id);
+      body.querySelectorAll('[data-openbr]').forEach(el => el.onclick = () => openBranchDetail(el.dataset.openbr, true));
+      body.querySelectorAll('[data-syn]').forEach(el => el.onclick = () => {
+        const oid = el.dataset.syn;
+        const other = state.branches.find(x => x.id === oid); if (!other) return;
+        const has = br.synergyIds.includes(oid);
+        br.synergyIds = has ? br.synergyIds.filter(i => i !== oid) : [...br.synergyIds, oid];
+        other.synergyIds = has ? other.synergyIds.filter(i => i !== br.id) : [...other.synergyIds, br.id];
+        saveState(); renderUI();
+      });
+      body.querySelectorAll('[data-plan]').forEach(inp => inp.onchange = () => {
+        if (!br.plannedRewards) br.plannedRewards = {};
+        br.plannedRewards[inp.dataset.plan] = inp.value; saveState();
+      });
+      document.getElementById('brDeleteBtn').onclick = () => {
+        state.branches = state.branches.filter(b => b.id !== br.id && b.parentId !== br.id).map(b => ({ ...b, synergyIds: (b.synergyIds || []).filter(i => i !== br.id) }));
+        state.sessions = state.sessions.filter(s => s.branchId !== br.id);
+        state.fruits = state.fruits.filter(f => f.branchId !== br.id);
+        state.quests = state.quests.filter(q => q.branchId !== br.id);
+        selectedBranchId = null; viewingBranchDetail = false; saveState(); renderUI(); showToast('Usunięto gałąź.');
+      };
+      wireQuestActions(body);
+    }
+
+    function renderUI() {
+      applyBiomeTheme();
+      const totalMin = state.branches.reduce((a, b) => a + (b.totalMinutes || 0), 0);
+      const readyFruits = state.fruits.filter(f => f.status === 'ready').length;
+      const activeQuests = state.quests.filter(q => !q.completed).length;
+
+      document.getElementById('headerStatsMain').textContent = formatDurationSparks(totalMin);
+      document.getElementById('headerStatsSub').innerHTML = `
+        <span class="stat-badge gold">${ICONS.trophy} ${readyFruits} owoców</span>
+        <span class="stat-badge quest">${ICONS.quest} ${activeQuests} questów</span>`;
+      document.getElementById('soundToggleBtn').innerHTML = state.soundEnabled ? ICONS.volOn : ICONS.volOff;
+      document.getElementById('emptyCta').classList.toggle('hidden', state.branches.length > 0);
+
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === activeTab));
+
+      const body = document.getElementById('panelBody');
+
+      if (activeTab === 'branches') {
+        if (viewingBranchDetail && selectedBranchId) {
+          const br = state.branches.find(b => b.id === selectedBranchId);
+          if (br) { renderBranchDetailView(body, br); return; }
+          viewingBranchDetail = false;
+        }
+        const mains = state.branches.filter(b => b.parentId === null);
+        body.innerHTML = `
+          <button id="addMainBrBtn" class="btn-primary" style="width:100%;">${ICONS.plus} Nowa gałąź</button>
+          ${mains.map(br => {
+            const eff = getEffectiveMinutes(br, state.branches, state.sumSubBranches);
+            const dorm = isBranchDormant(br, state.branches, state.sumSubBranches);
+            const qC = state.quests.filter(q => q.branchId === br.id && !q.completed).length;
+            const fC = state.fruits.filter(f => f.branchId === br.id && f.status === 'ready').length;
+            const subs = state.branches.filter(s => s.parentId === br.id);
+            return `
+              <div class="card card-click" data-openbr="${br.id}">
+                <div class="row">
+                  <div class="row-start"><span class="dot" style="background:${br.colorHex}"></span><strong>${esc(br.title)}</strong></div>
+                  <span class="badge ${dorm ? 'badge-dormant' : 'badge-active'}">${dorm ? 'Uśpiona' : formatShort(eff)}</span>
+                </div>
+                <div class="flex-wrap" style="margin-top:6px;">
+                  ${fC > 0 ? `<span class="badge badge-gold">${fC} got. owoc</span>` : ''}
+                  ${qC > 0 ? `<span class="badge badge-quest">${qC} quest</span>` : ''}
+                  ${subs.length > 0 ? `<span class="muted small">${subs.length} podgał.</span>` : ''}
+                </div>
+              </div>`;
+          }).join('') || '<div class="muted" style="text-align:center;padding:20px 0;">Brak gałęzi. Zasadź pierwszą!</div>'}`;
+        document.getElementById('addMainBrBtn').onclick = () => openNewBranchModal(null);
+        body.querySelectorAll('[data-openbr]').forEach(el => el.onclick = () => openBranchDetail(el.dataset.openbr, true));
+      } else if (activeTab === 'quests') {
+        const filtered = state.quests.filter(q => {
+          if (questFilter === 'active' && q.completed) return false;
+          if (questFilter === 'done' && !q.completed) return false;
+          if (questBranchFilter !== 'all' && q.branchId !== questBranchFilter) return false;
+          return true;
+        });
+        body.innerHTML = `
+          <button id="addGlobalQuestBtn" class="btn-primary" style="width:100%;">${ICONS.plus} Nowy quest</button>
+          <div class="sub-tabs">
+            ${[['active','Aktywne'],['done','Ukończone'],['all','Wszystkie']].map(([k,l]) => `<button class="sub-tab ${questFilter===k?'active':''}" data-qf="${k}">${l}</button>`).join('')}
+          </div>
+          <select id="qBrFilter" class="select">
+            <option value="all" ${questBranchFilter==='all'?'selected':''}>Wszystkie gałęzie</option>
+            ${state.branches.map(b => `<option value="${b.id}" ${questBranchFilter===b.id?'selected':''}>${esc(b.title)}</option>`).join('')}
+          </select>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${filtered.map(q => renderQuestCard(q, true)).join('') || '<div class="muted" style="text-align:center;padding:18px 0;">Brak questów dla wybranego filtra.</div>'}
+          </div>`;
+        document.getElementById('addGlobalQuestBtn').onclick = () => openQuestModal(questBranchFilter === 'all' ? null : questBranchFilter, null);
+        body.querySelectorAll('[data-qf]').forEach(b => b.onclick = () => { questFilter = b.dataset.qf; renderUI(); });
+        document.getElementById('qBrFilter').onchange = e => { questBranchFilter = e.target.value; renderUI(); };
+        wireQuestActions(body);
+      } else if (activeTab === 'bank') {
+        const smallPool = state.fruits.filter(f => f.tier === 'small' && (f.status === 'banked' || f.status === 'ready'));
+        body.innerHTML = `
+          <div class="sub-tabs">
+            ${[['fruits','Dojrzałe'],['history','Historia'],['cosmetics','Kosmetyki']].map(([k,l]) => `<button class="sub-tab ${bankSubTab===k?'active':''}" data-bt="${k}">${l}</button>`).join('')}
+          </div>
+          ${bankSubTab === 'fruits' ? `
+            <button id="mergeBtn" class="${smallPool.length >= 3 ? 'btn-gold' : 'btn-secondary'}" style="width:100%;" ${smallPool.length < 3 ? 'disabled' : ''}>
+              Połącz 3 Małe → 1 Złoty (${smallPool.length}/3)
+            </button>
+            ${state.fruits.filter(f => f.status === 'ready' || f.status === 'banked').map(f => {
+              const tier = f.tier === 'epoch' ? 'Owoc Epoki (50h)' : f.tier === 'gold' ? 'Złoty Owoc (20h)' : 'Mały Owoc (10h)';
+              return `<div class="card">
+                <div class="row"><span class="small" style="color:var(--gold);font-weight:700;">${tier}</span><span class="badge badge-active">${f.status==='ready'?'Gotowy':'W Banku'}</span></div>
+                <div style="font-weight:600;margin:4px 0 8px;">${esc(f.label)}</div>
+                <div class="grid-2">
+                  <button class="btn-primary" data-fclaim="${f.id}">Odbierz</button>
+                  ${f.status==='ready' ? `<button class="btn-secondary" data-fbank="${f.id}">Do Banku</button>` : '<div></div>'}
+                </div>
+              </div>`;
+            }).join('') || '<div class="muted" style="text-align:center;padding:18px 0;">Brak gotowych owoców. Progi: 10h / 20h / 50h.</div>'}
+          ` : bankSubTab === 'history' ? `
+            ${state.fruits.filter(f => f.status === 'claimed' || f.status === 'merged').map(f => `
+              <div class="card row"><span>${esc(f.label)}</span><span class="muted small">${f.status==='merged'?'Połączony':'Odebrany'}</span></div>`).join('') || '<div class="muted">Pusta historia.</div>'}
+          ` : `
+            ${state.cosmetics.map(c => {
+              const act = (c.category==='biome' && state.activeBiomeId===c.id) || (c.category==='soundscape' && state.activeSoundscapeId===c.id);
+              return `<div class="card row">
+                <div><div style="font-weight:600;font-size:13px;">${esc(c.name)}</div><div class="muted small">${c.category}</div></div>
+                <button class="${act ? 'btn-primary' : c.unlocked ? 'btn-secondary' : 'btn-gold'}" style="padding:6px 10px;font-size:11.5px;" data-cos="${c.id}">
+                  ${act ? 'Aktywny' : c.unlocked ? 'Wybierz' : c.costSmallFruits + ' Małe'}
+                </button>
+              </div>`;
+            }).join('')}
+          `}`;
+        body.querySelectorAll('[data-bt]').forEach(b => b.onclick = () => { bankSubTab = b.dataset.bt; renderUI(); });
+        const mergeBtn = document.getElementById('mergeBtn');
+        if (mergeBtn) mergeBtn.onclick = () => {
+          const ids = new Set(smallPool.slice(0, 3).map(x => x.id));
+          state.fruits.forEach(f => { if (ids.has(f.id)) f.status = 'merged'; });
+          state.fruits.unshift({ id: genId('fr_gold'), branchId: smallPool[0].branchId, tier: 'gold', milestoneMinutes: 1200, status: 'ready', rewardType: 'custom', label: 'Złoty Owoc (z 3 Małych)', earnedAt: new Date().toISOString() });
+          if (state.soundEnabled) audio.fruit();
+          saveState(); renderUI(); showToast('Połączono 3 Małe → 1 Złoty!');
+        };
+        body.querySelectorAll('[data-fclaim]').forEach(b => b.onclick = () => {
+          const f = state.fruits.find(x => x.id === b.dataset.fclaim); if (f) { f.status = 'claimed'; f.resolvedAt = new Date().toISOString(); if (state.soundEnabled) audio.fruit(); saveState(); renderUI(); showToast('Owoc odebrany!'); }
+        });
+        body.querySelectorAll('[data-fbank]').forEach(b => b.onclick = () => {
+          const f = state.fruits.find(x => x.id === b.dataset.fbank); if (f) { f.status = 'banked'; saveState(); renderUI(); showToast('Odłożono do Banku.'); }
+        });
+        body.querySelectorAll('[data-cos]').forEach(b => b.onclick = () => {
+          const item = state.cosmetics.find(x => x.id === b.dataset.cos); if (!item) return;
+          if (!item.unlocked) {
+            if (smallPool.length < item.costSmallFruits) { showToast('Brakuje Małych Owoców.'); return; }
+            smallPool.slice(0, item.costSmallFruits).forEach(f => { f.status = 'claimed'; });
+            item.unlocked = true;
+          }
+          if (item.category === 'biome') state.activeBiomeId = item.id;
+          if (item.category === 'soundscape') { state.activeSoundscapeId = item.id; state.soundEnabled = true; audio.start(item.id); }
+          saveState(); renderUI(); showToast('Aktywowano: ' + item.name);
+        });
+      } else {
+        // OPCJE
+        const targetId = testTargetBranchId || (state.branches[0] && state.branches[0].id) || '';
+        body.innerHTML = `
+          <div class="card">
+            <div class="section-title">Audio i obliczenia</div>
+            <label class="row" style="margin-bottom:8px;font-size:13px;">
+              <span>Dźwięk ambient</span><input id="optSound" type="checkbox" ${state.soundEnabled ? 'checked' : ''} />
+            </label>
+            <select id="optSoundscape" class="select" style="margin-bottom:10px;">
+              <option value="sound_cosmic" ${state.activeSoundscapeId==='sound_cosmic'?'selected':''}>Kosmiczny Szum</option>
+              <option value="sound_drops" ${state.activeSoundscapeId==='sound_drops'?'selected':''}>Krople Światła</option>
+              <option value="sound_resonance" ${state.activeSoundscapeId==='sound_resonance'?'selected':''}>Głęboki Rezonans</option>
+            </select>
+            <label class="row" style="font-size:13px;">
+              <span>Sumuj podgałęzie do głównej</span><input id="optSum" type="checkbox" ${state.sumSubBranches ? 'checked' : ''} />
+            </label>
+          </div>
+          <div class="card">
+            <div class="section-title">Kopia zapasowa (JSON)</div>
+            <div class="grid-2">
+              <button id="expBtn" class="btn-secondary">${ICONS.download} Eksport</button>
+              <label class="btn-secondary" style="cursor:pointer;">${ICONS.upload} Import<input id="impInput" type="file" accept=".json" class="hidden" /></label>
+            </div>
+            <div class="grid-2" style="margin-top:8px;">
+              <button id="demoBtn" class="btn-secondary">Dane demo</button>
+              <button id="resetBtn" class="btn-danger">Wyczyść</button>
+            </div>
+          </div>
+          <div class="card">
+            <button id="testToggle" class="row" style="width:100%;color:var(--gold);font-weight:700;font-size:12.5px;">
+              <span>Tryb testowy (10h / 20h / 50h)</span><span>${testModeOpen ? '−' : '+'}</span>
+            </button>
+            ${testModeOpen && state.branches.length > 0 ? `
+              <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+                <select id="testBr" class="select">${state.branches.map(b => `<option value="${b.id}" ${b.id===targetId?'selected':''}>${esc(b.title)}</option>`).join('')}</select>
+                <div class="flex-wrap">
+                  ${[[15,'+15 min'],[60,'+1 godz.'],[600,'+10 godz.'],[1200,'+20 godz.'],[3000,'+50 godz.']].map(([m,l]) => `<button class="btn-secondary" style="padding:6px 9px;font-size:11.5px;" data-tadd="${m}">${l}</button>`).join('')}
+                  <button class="btn-danger" style="padding:6px 9px;font-size:11.5px;" id="tDorm">+15 dni uśpienia</button>
+                </div>
+              </div>` : ''}
+          </div>`;
+        document.getElementById('optSound').onchange = e => { state.soundEnabled = e.target.checked; if (state.soundEnabled) audio.start(state.activeSoundscapeId); else audio.stop(); saveState(); renderUI(); };
+        document.getElementById('optSoundscape').onchange = e => { state.activeSoundscapeId = e.target.value; if (state.soundEnabled) audio.start(state.activeSoundscapeId); saveState(); };
+        document.getElementById('optSum').onchange = e => { state.sumSubBranches = e.target.checked; saveState(); renderUI(); };
+        document.getElementById('expBtn').onclick = () => {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'letree-backup.json'; a.click();
+          showToast('Pobrano letree-backup.json');
+        };
+        document.getElementById('impInput').onchange = e => {
+          const f = e.target.files[0]; if (!f) return;
+          const r = new FileReader();
+          r.onload = () => {
+            try {
+              const p = JSON.parse(String(r.result));
+              if (p && Array.isArray(p.branches)) { state = p; if (!Array.isArray(state.quests)) state.quests = []; saveState(); renderUI(); showToast('Wczytano plik JSON.'); }
+            } catch (err) { showToast('Błąd odczytu JSON.'); }
+          };
+          r.readAsText(f);
+        };
+        document.getElementById('demoBtn').onclick = () => { state = createDemoState(); saveState(); renderUI(); focusCamera(null, 'macro'); showToast('Załadowano dane demo.'); };
+        document.getElementById('resetBtn').onclick = () => { state = createEmptyState(); selectedBranchId = null; viewingBranchDetail = false; saveState(); renderUI(); showToast('Wyczyszczono drzewo.'); };
+        document.getElementById('testToggle').onclick = () => { testModeOpen = !testModeOpen; renderUI(); };
+        const tBr = document.getElementById('testBr');
+        if (tBr) tBr.onchange = e => { testTargetBranchId = e.target.value; };
+        body.querySelectorAll('[data-tadd]').forEach(btn => btn.onclick = () => addStudyMinutes(testTargetBranchId || state.branches[0].id, Number(btn.dataset.tadd), 'manual', '[Test] +' + btn.textContent));
+        const tDorm = document.getElementById('tDorm');
+        if (tDorm) tDorm.onclick = () => {
+          const br = state.branches.find(b => b.id === (testTargetBranchId || state.branches[0].id));
+          if (br) { br.lastSessionAt = daysAgoIso(15); saveState(); renderUI(); showToast('Zasymulowano 15 dni uśpienia.'); }
+        };
+      }
+    }
+
+    /* ========================================================================
+     * 12. INICJALIZACJA KONTROLEK
+     * ======================================================================== */
+    function syncPanelState() {
+      const shell = document.getElementById('appShell');
+      shell.classList.toggle('panel-collapsed', panelCollapsed);
+      document.getElementById('drawerToggle').innerHTML = panelCollapsed ? ICONS.chevLeft : ICONS.chevRight;
+      document.getElementById('mobileCloseBtn').classList.toggle('hidden', window.innerWidth >= 900);
+      setTimeout(resizeCanvas, 260);
+    }
+
+    function syncZoomButtons() {
+      document.querySelectorAll('[data-zoom]').forEach(b => b.classList.toggle('active', b.dataset.zoom === zoomLevel));
+    }
+
+    // Ikony statyczne
+    document.getElementById('brandIcon').innerHTML = ICONS.leaf;
+    document.getElementById('emptyIcon').innerHTML = ICONS.leaf;
+    document.getElementById('emptyPlantBtn').onclick = () => openNewBranchModal(null);
+    document.getElementById('zoomInBtn').innerHTML = ICONS.plus;
+    document.getElementById('zoomOutBtn').innerHTML = ICONS.minus;
+    document.getElementById('mobileMenuBtn').innerHTML = ICONS.menu + ' Menu';
+    document.getElementById('mobileCloseBtn').innerHTML = ICONS.x;
+
+    document.querySelector('[data-tab="branches"]').innerHTML = ICONS.branch + '<span>Gałęzie</span>';
+    document.querySelector('[data-tab="quests"]').innerHTML = ICONS.quest + '<span>Questy</span>';
+    document.querySelector('[data-tab="bank"]').innerHTML = ICONS.trophy + '<span>Bank</span>';
+    document.querySelector('[data-tab="options"]').innerHTML = ICONS.settings + '<span>Opcje</span>';
+
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.onclick = () => {
+      activeTab = btn.dataset.tab;
+      if (activeTab === 'branches') viewingBranchDetail = false;
+      renderUI();
+    });
+    document.getElementById('drawerToggle').onclick = () => { panelCollapsed = !panelCollapsed; syncPanelState(); };
+    document.getElementById('mobileMenuBtn').onclick = () => { panelCollapsed = false; syncPanelState(); };
+    document.getElementById('mobileCloseBtn').onclick = () => { panelCollapsed = true; syncPanelState(); };
+    document.getElementById('soundToggleBtn').onclick = () => {
+      state.soundEnabled = !state.soundEnabled;
+      if (state.soundEnabled) audio.start(state.activeSoundscapeId); else audio.stop();
+      saveState(); renderUI();
+    };
+    document.querySelectorAll('[data-zoom]').forEach(btn => btn.onclick = () => {
+      zoomLevel = btn.dataset.zoom; syncZoomButtons();
+      focusCamera(zoomLevel === 'macro' ? null : selectedBranchId, zoomLevel);
+    });
+    document.getElementById('resetViewBtn').onclick = () => { zoomLevel = 'macro'; syncZoomButtons(); focusCamera(null, 'macro'); };
+    document.getElementById('labelModeBtn').onclick = e => {
+      labelMode = labelMode === 'main' ? 'all' : labelMode === 'all' ? 'hidden' : 'main';
+      e.currentTarget.textContent = labelMode === 'all' ? 'Wszystkie' : labelMode === 'main' ? 'Główne' : 'Ukryte';
+    };
+    document.getElementById('zoomInBtn').onclick = () => { cam.targetZoom *= 1.18; clampCamera(); };
+    document.getElementById('zoomOutBtn').onclick = () => { cam.targetZoom *= 0.84; clampCamera(); };
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (!modalRoot.classList.contains('hidden')) closeModal();
+        else if (inspectedNode) { inspectedNode = null; renderNodePopover(); }
+        else if (zoomLevel !== 'macro') { zoomLevel = 'macro'; syncZoomButtons(); focusCamera(null, 'macro'); }
+      }
+    });
+
+    syncPanelState();
+    syncZoomButtons();
+    renderUI();
+    focusCamera(null, 'macro');
+  })();
+  </script>
+</body>
+</html>
