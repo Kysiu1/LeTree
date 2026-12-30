@@ -34,7 +34,7 @@ Every minute you study fuels a branch with light, helping you build consistent h
 
 ## Live Usage & Installation (Android / Desktop)
 
-1. Open the hosted GitHub Pages URL in your browser (e.g., `https://<your-username>.github.io/letree/`).
+1. Open the hosted GitHub Pages URL in your browser
 
 2. **On Android (Chrome):** Tap the menu **⋮** -> **Add to Home screen** / **Install app**.
 
