@@ -1,0 +1,110 @@
+import { memo, useMemo } from 'react';
+import { CheckIcon, PlusIcon, TargetIcon } from '../../config/icons';
+import type { Translations } from '../../i18n/translations';
+import type { Quest } from '../../types/domain';
+import { formatShort } from '../../utils/format';
+import { ProgressBar } from '../common/ProgressBar';
+
+interface QuestsHudCardProps {
+  t: Translations;
+  quests: readonly Quest[];
+  onOpenQuests: () => void;
+  onAddQuest: () => void;
+}
+
+export const QuestsHudCard = memo(function QuestsHudCard({
+  t,
+  quests,
+  onOpenQuests,
+  onAddQuest,
+}: QuestsHudCardProps) {
+  const topQuests = useMemo(
+    () =>
+      quests
+        .filter((q) => !q.completed)
+        .sort((a, b) => {
+          const rank = (p: Quest['priority']) => (p === 'main' ? 0 : p === 'medium' ? 1 : 2);
+          return rank(a.priority) - rank(b.priority);
+        })
+        .slice(0, 2),
+    [quests],
+  );
+
+  return (
+    <section className="hud-quests" aria-label={t.hud.questsTitle}>
+      <button type="button" className="hud-header" onClick={onOpenQuests}>
+        <span className="row-start">
+          <TargetIcon style={{ color: 'var(--accent)' }} />
+          <span>{t.hud.questsTitle}</span>
+        </span>
+        <span className="small muted">→</span>
+      </button>
+
+      {topQuests.length === 0 ? (
+        <div className="stack-sm">
+          <div className="muted small" style={{ textAlign: 'center', padding: '6px 0' }}>
+            {t.hud.noActiveQuests}
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ width: '100%', padding: '6px 10px', fontSize: '11.5px' }}
+            onClick={onAddQuest}
+          >
+            <PlusIcon width="13" height="13" /> {t.hud.addQuestQuick}
+          </button>
+        </div>
+      ) : (
+        <div className="stack-sm">
+          {topQuests.map((q) => {
+            const pct =
+              q.targetMinutes > 0
+                ? Math.min(100, Math.round((q.progressMinutes / q.targetMinutes) * 100))
+                : 0;
+            const ready = q.targetMinutes > 0 && q.progressMinutes >= q.targetMinutes;
+            return (
+              <button key={q.id} type="button" className="hud-quest-row" onClick={onOpenQuests}>
+                <div className="row-start" style={{ alignItems: 'center' }}>
+                  <span className="hud-quest-icon">
+                    {ready ? <CheckIcon width="14" height="14" /> : <TargetIcon width="14" height="14" />}
+                  </span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {q.title}
+                    </div>
+                    <div className="row small muted" style={{ marginTop: '1px' }}>
+                      <span>
+                        {q.targetMinutes > 0
+                          ? `${formatShort(q.progressMinutes)} / ${formatShort(q.targetMinutes)}`
+                          : t.hud.noTarget}
+                      </span>
+                      {q.targetMinutes > 0 && (
+                        <span style={{ color: ready ? 'var(--gold)' : 'var(--accent-alt)', fontWeight: 600 }}>
+                          {ready ? t.hud.ready : `${pct}%`}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                {q.targetMinutes > 0 && (
+                  <ProgressBar
+                    percent={pct}
+                    color="linear-gradient(90deg, var(--accent-alt), var(--accent))"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+});

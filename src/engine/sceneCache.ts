@@ -1,0 +1,519 @@
+import { GROUND_SHORE_Y, SCENE_CACHE_SCALE, TRUNK_X, WORLD_H, WORLD_W } from '../config/constants';
+import type { BiomePalette, Branch } from '../types/domain';
+import { getEffectiveMinutes, getEpochInfo, isBranchDormant } from '../utils/branchMetrics';
+import { evalCubic, type Point2D } from '../utils/math';
+import { mulberry32 } from '../utils/random';
+import type { BackgroundCache, BranchGeometry, TreeCache } from './types';
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  const num = parseInt(full, 16);
+  if (Number.isNaN(num)) return `rgba(167, 139, 250, ${alpha})`;
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * Draw a glowing multi-pass tapered cubic curve (halo + body + luminous core filament).
+ */
+function drawLuminousBranch(
+  ctx: CanvasRenderingContext2D,
+  p0: Point2D,
+  p1: Point2D,
+  p2: Point2D,
+  p3: Point2D,
+  wStart: number,
+  wEnd: number,
+  colorStart: string,
+  colorEnd: string,
+  alphaScale: number,
+): void {
+  const steps = 22;
+  const drawPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+  };
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Soft outer aura
+  ctx.globalCompositeOperation = 'lighter';
+  const haloGrad = ctx.createLinearGradient(p0.x, p0.y, p3.x, p3.y);
+  haloGrad.addColorStop(0, hexToRgba(colorStart, 0.2 * alphaScale));
+  haloGrad.addColorStop(1, hexToRgba(colorEnd, 0.26 * alphaScale));
+  ctx.strokeStyle = haloGrad;
+  ctx.lineWidth = Math.max(8, wStart * 1.9);
+  drawPath();
+  ctx.stroke();
+
+  // Tapered main luminous body
+  ctx.globalCompositeOperation = 'source-over';
+  const left: Point2D[] = [];
+  const right: Point2D[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const p = evalCubic(p0, p1, p2, p3, t);
+    const pn = evalCubic(p0, p1, p2, p3, Math.min(1, t + 0.02));
+    const dx = pn.x - p.x;
+    const dy = pn.y - p.y;
+    const len = Math.max(0.001, Math.hypot(dx, dy));
+    const nx = -dy / len;
+    const ny = dx / len;
+    const hw = Math.max(0.8, (wStart * (1 - t) + wEnd * t) / 2);
+    left.push({ x: p.x + nx * hw, y: p.y + ny * hw });
+    right.push({ x: p.x - nx * hw, y: p.y - ny * hw });
+  }
+  ctx.beginPath();
+  ctx.moveTo(left[0].x, left[0].y);
+  for (let i = 1; i <= steps; i++) ctx.lineTo(left[i].x, left[i].y);
+  for (let i = steps; i >= 0; i--) ctx.lineTo(right[i].x, right[i].y);
+  ctx.closePath();
+
+  const bodyGrad = ctx.createLinearGradient(p0.x, p0.y, p3.x, p3.y);
+  bodyGrad.addColorStop(0, hexToRgba(colorStart, 0.62 * alphaScale));
+  bodyGrad.addColorStop(0.55, hexToRgba(colorEnd, 0.78 * alphaScale));
+  bodyGrad.addColorStop(1, hexToRgba(colorEnd, 0.9 * alphaScale));
+  ctx.fillStyle = bodyGrad;
+  ctx.fill();
+
+  // Bright inner filament
+  ctx.globalCompositeOperation = 'lighter';
+  const coreGrad = ctx.createLinearGradient(p0.x, p0.y, p3.x, p3.y);
+  coreGrad.addColorStop(0, hexToRgba('#ffffff', 0.45 * alphaScale));
+  coreGrad.addColorStop(0.6, hexToRgba(colorEnd, 0.65 * alphaScale));
+  coreGrad.addColorStop(1, hexToRgba('#ffffff', 0.55 * alphaScale));
+  ctx.strokeStyle = coreGrad;
+  ctx.lineWidth = Math.max(1.2, (wStart * 0.24 + wEnd * 0.28) / 2);
+  drawPath();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Draw a delicate glowing almond-shaped leaf petal with translucent fill and bright rim.
+ */
+function drawGlowingLeaf(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  size: number,
+  color: string,
+  alphaScale: number,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Soft bloom behind leaf
+  ctx.fillStyle = hexToRgba(color, 0.16 * alphaScale);
+  ctx.beginPath();
+  ctx.ellipse(size * 0.45, 0, size * 0.75, size * 0.48, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Leaf shape path
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(size * 0.45, -size * 0.44, size, 0);
+  ctx.quadraticCurveTo(size * 0.45, size * 0.44, 0, 0);
+  ctx.closePath();
+
+  const fill = ctx.createLinearGradient(0, 0, size, 0);
+  fill.addColorStop(0, hexToRgba(color, 0.18 * alphaScale));
+  fill.addColorStop(1, hexToRgba(color, 0.52 * alphaScale));
+  ctx.fillStyle = fill;
+  ctx.fill();
+
+  ctx.strokeStyle = hexToRgba(color, 0.85 * alphaScale);
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+
+  // Center vein highlight
+  ctx.strokeStyle = hexToRgba('#ffffff', 0.4 * alphaScale);
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(size * 0.12, 0);
+  ctx.lineTo(size * 0.78, 0);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+export function getTreeCacheKey(
+  biomeId: string,
+  sumSubBranches: boolean,
+  branches: readonly Branch[],
+): string {
+  const parts = [biomeId, sumSubBranches ? '1' : '0'];
+  for (const br of branches) {
+    parts.push(`${br.id}:${br.parentId ?? ''}:${br.totalMinutes}:${br.lastSessionAt || ''}:${br.colorHex}`);
+  }
+  return parts.join('|');
+}
+
+/**
+ * Cosmic twilight backdrop with soft nebula glow, concentric orbital arcs, and ground ripple rings.
+ */
+export function buildBackgroundCache(b: BiomePalette): BackgroundCache {
+  const ow = Math.round(WORLD_W * SCENE_CACHE_SCALE);
+  const oh = Math.round(WORLD_H * SCENE_CACHE_SCALE);
+  const canvas = document.createElement('canvas');
+  canvas.width = ow;
+  canvas.height = oh;
+  const bc = canvas.getContext('2d')!;
+  bc.scale(SCENE_CACHE_SCALE, SCENE_CACHE_SCALE);
+
+  // Deep cosmic gradient
+  const bg = bc.createLinearGradient(0, 0, 0, WORLD_H);
+  bg.addColorStop(0, b.bgTop);
+  bg.addColorStop(0.48, b.bgCenter);
+  bg.addColorStop(1, b.bgBottom);
+  bc.fillStyle = bg;
+  bc.fillRect(0, 0, WORLD_W, WORLD_H);
+
+  // Soft nebula glows around center canopy
+  const nebLeft = bc.createRadialGradient(TRUNK_X - 240, 620, 40, TRUNK_X - 240, 620, 760);
+  nebLeft.addColorStop(0, b.nebulaB);
+  nebLeft.addColorStop(1, 'rgba(0,0,0,0)');
+  bc.fillStyle = nebLeft;
+  bc.fillRect(0, 0, WORLD_W, WORLD_H);
+
+  const nebRight = bc.createRadialGradient(TRUNK_X + 260, 560, 40, TRUNK_X + 260, 560, 760);
+  nebRight.addColorStop(0, b.nebulaA);
+  nebRight.addColorStop(1, 'rgba(0,0,0,0)');
+  bc.fillStyle = nebRight;
+  bc.fillRect(0, 0, WORLD_W, WORLD_H);
+
+  // Warm subtle glow beneath the roots
+  const rootGlow = bc.createRadialGradient(TRUNK_X, GROUND_SHORE_Y - 120, 20, TRUNK_X, GROUND_SHORE_Y - 100, 420);
+  rootGlow.addColorStop(0, hexToRgba(b.trunkCore, 0.2));
+  rootGlow.addColorStop(0.45, hexToRgba(b.trunkMid, 0.1));
+  rootGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  bc.fillStyle = rootGlow;
+  bc.fillRect(0, GROUND_SHORE_Y - 560, WORLD_W, 820);
+
+  // Large framing orbital circles behind tree
+  bc.save();
+  bc.strokeStyle = b.orbitColor;
+  bc.lineWidth = 1.8;
+  bc.beginPath();
+  bc.arc(TRUNK_X, 660, 690, 0, Math.PI * 2);
+  bc.stroke();
+
+  bc.lineWidth = 1.2;
+  bc.globalAlpha = 0.7;
+  bc.beginPath();
+  bc.arc(TRUNK_X, 660, 880, 0, Math.PI * 2);
+  bc.stroke();
+
+  bc.beginPath();
+  bc.arc(TRUNK_X, 660, 510, 0, Math.PI * 2);
+  bc.stroke();
+  bc.restore();
+
+  // Perspective concentric ripple rings under roots
+  const groundY = GROUND_SHORE_Y - 125;
+  bc.save();
+  const ringRadii = [
+    [165, 32, 0.42],
+    [255, 52, 0.3],
+    [360, 74, 0.2],
+    [475, 98, 0.13],
+    [610, 126, 0.08],
+  ] as const;
+  for (const [rx, ry, alpha] of ringRadii) {
+    bc.strokeStyle = b.ringColor;
+    bc.globalAlpha = alpha;
+    bc.lineWidth = 1.8;
+    bc.beginPath();
+    bc.ellipse(TRUNK_X, groundY, rx, ry, 0, 0, Math.PI * 2);
+    bc.stroke();
+  }
+  bc.restore();
+
+  return { biomeId: b.id, canvas };
+}
+
+/**
+ * Baked luminous cosmic tree with glowing gradient branches, delicate twigs, and translucent almond leaves.
+ */
+export function buildTreeCache(
+  b: BiomePalette,
+  branches: readonly Branch[],
+  sumSubBranches: boolean,
+  cacheKey: string,
+): TreeCache {
+  const ow = Math.round(WORLD_W * SCENE_CACHE_SCALE);
+  const oh = Math.round(WORLD_H * SCENE_CACHE_SCALE);
+  const canvas = document.createElement('canvas');
+  canvas.width = ow;
+  canvas.height = oh;
+  const tc = canvas.getContext('2d')!;
+  tc.scale(SCENE_CACHE_SCALE, SCENE_CACHE_SCALE);
+
+  const groundY = GROUND_SHORE_Y - 125;
+  const trunkTopY = 740;
+
+  // Ambient halo behind central canopy
+  tc.save();
+  tc.globalCompositeOperation = 'lighter';
+  const canopyGlow = tc.createRadialGradient(TRUNK_X, 560, 40, TRUNK_X, 560, 480);
+  canopyGlow.addColorStop(0, hexToRgba(b.trunkMid, 0.15));
+  canopyGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  tc.fillStyle = canopyGlow;
+  tc.fillRect(TRUNK_X - 520, 60, 1040, 1020);
+  tc.restore();
+
+  // Compute branch geometries first so trunk filaments can flow seamlessly into branch colors
+  const mainBranches = branches.filter((item) => item.parentId === null);
+  const childrenByParent = new Map<string, Branch[]>();
+  for (const item of branches) {
+    if (item.parentId !== null) {
+      const list = childrenByParent.get(item.parentId);
+      if (list) list.push(item);
+      else childrenByParent.set(item.parentId, [item]);
+    }
+  }
+
+  const geometries: BranchGeometry[] = [];
+  const geometryById = new Map<string, BranchGeometry>();
+
+  mainBranches.forEach((branch, idx) => {
+    const r = mulberry32(branch.positionSeed);
+    const eff = getEffectiveMinutes(branch, branches, sumSubBranches);
+    const epoch = getEpochInfo(eff);
+    const dormant = isBranchDormant(branch, branches, sumSubBranches);
+    const count = Math.max(1, mainBranches.length);
+    const spread = Math.min(Math.PI * 0.92, Math.max(1.35, count * 0.68));
+    const ang =
+      count === 1
+        ? -Math.PI / 2
+        : -Math.PI / 2 - spread / 2 + (idx / (count - 1)) * spread + (r() - 0.5) * 0.12;
+    const len = 365 + r() * 85;
+    const start = { x: TRUNK_X + (idx - (count - 1) / 2) * 16, y: trunkTopY + 12 };
+    const end = {
+      x: start.x + Math.cos(ang) * len * 1.28,
+      y: start.y + Math.sin(ang) * len * 0.92,
+    };
+    const cp1 = {
+      x: start.x + Math.cos(ang) * len * 0.36 + (r() - 0.5) * 40,
+      y: start.y + Math.sin(ang) * len * 0.45 - 24,
+    };
+    const cp2 = {
+      x: end.x - Math.cos(ang) * len * 0.28 + (r() - 0.5) * 44,
+      y: end.y - Math.sin(ang) * len * 0.18,
+    };
+
+    const mainGeom: BranchGeometry = { branch, start, cp1, cp2, end, eff, epoch, dormant };
+    geometries.push(mainGeom);
+    geometryById.set(branch.id, mainGeom);
+
+    const children = childrenByParent.get(branch.id) ?? [];
+    children.forEach((child, cIdx) => {
+      const cr = mulberry32(child.positionSeed);
+      const cEpoch = getEpochInfo(child.totalMinutes);
+      const cDormant = isBranchDormant(child, branches, false);
+      const u = 0.44 + (cIdx / Math.max(1, children.length)) * 0.36;
+      const cs = evalCubic(start, cp1, cp2, end, Math.min(0.84, u));
+      const side = cIdx % 2 === 0 ? 1 : -1;
+      const cAng = ang + side * (0.42 + cr() * 0.24);
+      const cLen = 150 + cr() * 55;
+      const ce = {
+        x: cs.x + Math.cos(cAng) * cLen * 1.15,
+        y: cs.y + Math.sin(cAng) * cLen * 0.88,
+      };
+      const c1 = {
+        x: cs.x + Math.cos(cAng) * cLen * 0.4,
+        y: cs.y + Math.sin(cAng) * cLen * 0.32,
+      };
+      const c2 = {
+        x: ce.x - Math.cos(cAng) * cLen * 0.2,
+        y: ce.y - Math.sin(cAng) * cLen * 0.14,
+      };
+      const subGeom: BranchGeometry = {
+        branch: child,
+        start: cs,
+        cp1: c1,
+        cp2: c2,
+        end: ce,
+        eff: child.totalMinutes,
+        epoch: cEpoch,
+        dormant: cDormant,
+      };
+      geometries.push(subGeom);
+      geometryById.set(child.id, subGeom);
+    });
+  });
+
+  // Glowing flared roots sweeping gracefully into the concentric rings
+  const rootRand = mulberry32(4219);
+  for (let i = 0; i < 8; i++) {
+    const f = i / 7;
+    const sx = TRUNK_X + (f - 0.5) * 44;
+    const ex = TRUNK_X + (f - 0.5) * 290;
+    const col = mainBranches.length > 0 ? mainBranches[i % mainBranches.length].colorHex : b.trunkCore;
+    drawLuminousBranch(
+      tc,
+      { x: sx, y: groundY - 120 },
+      { x: sx + (ex - sx) * 0.25, y: groundY - 38 },
+      { x: sx + (ex - sx) * 0.65, y: groundY - 6 + rootRand() * 8 },
+      { x: ex, y: groundY + 4 + (rootRand() - 0.5) * 14 },
+      13 - Math.abs(f - 0.5) * 8,
+      1.8,
+      b.trunkCore,
+      col,
+      0.55,
+    );
+  }
+
+  // Luminous sculpted trunk body
+  drawLuminousBranch(
+    tc,
+    { x: TRUNK_X, y: groundY - 6 },
+    { x: TRUNK_X - 8, y: groundY - 150 },
+    { x: TRUNK_X + 6, y: trunkTopY + 130 },
+    { x: TRUNK_X, y: trunkTopY },
+    66,
+    38,
+    b.trunkCore,
+    b.trunkMid,
+    0.85,
+  );
+
+  // Flowing color-coded energy strands woven up the trunk into each main branch
+  mainBranches.forEach((branch, idx) => {
+    const count = Math.max(1, mainBranches.length);
+    const offset = (idx - (count - 1) / 2) * 14;
+    const alpha = isBranchDormant(branch, branches, sumSubBranches) ? 0.38 : 0.82;
+    drawLuminousBranch(
+      tc,
+      { x: TRUNK_X + offset * 2.1, y: groundY - 8 },
+      { x: TRUNK_X + offset * 0.7, y: groundY - 140 },
+      { x: TRUNK_X + offset * 1.1, y: trunkTopY + 115 },
+      { x: TRUNK_X + offset * 1.15, y: trunkTopY + 12 },
+      11,
+      9,
+      b.trunkCore,
+      branch.colorHex,
+      alpha,
+    );
+  });
+
+  // Render decorative glowing branches when tree is empty so the screen stays magical
+  if (geometries.length === 0) {
+    const fallbackColors = ['#fbbf24', '#5eead4', '#a78bfa', '#38bdf8'];
+    fallbackColors.forEach((col, i) => {
+      const ang = -Math.PI / 2 - 0.95 + (i / 3) * 1.9;
+      const start = { x: TRUNK_X, y: trunkTopY + 12 };
+      const end = { x: start.x + Math.cos(ang) * 320, y: start.y + Math.sin(ang) * 260 };
+      const cp1 = { x: start.x + Math.cos(ang) * 120, y: start.y + Math.sin(ang) * 140 };
+      const cp2 = { x: end.x - Math.cos(ang) * 80, y: end.y - Math.sin(ang) * 40 };
+      drawLuminousBranch(tc, start, cp1, cp2, end, 14, 2.5, b.trunkCore, col, 0.45);
+      drawGlowingLeaf(tc, end.x, end.y, ang, 24, col, 0.45);
+    });
+  }
+
+  // Draw all user branches, sub-branches, fine procedural twigs & luminous almond leaves
+  for (const g of geometries) {
+    const isSub = g.branch.parentId !== null;
+    const alpha = g.dormant ? 0.36 : 0.95;
+    const col = g.dormant ? '#9486b8' : g.branch.colorHex;
+    const wStart = (isSub ? 9.5 : 19) * g.epoch.thicknessFactor;
+    const wEnd = isSub ? 2.1 : 3.6;
+
+    drawLuminousBranch(tc, g.start, g.cp1, g.cp2, g.end, wStart, wEnd, b.trunkCore, col, alpha);
+
+    // Golden/crystal energy weave along matured branches (20h+ / 50h+)
+    if (g.epoch.goldenStrands > 0 && !g.dormant) {
+      tc.save();
+      tc.globalCompositeOperation = 'lighter';
+      tc.strokeStyle = g.epoch.crystalAura ? '#e0f2fe' : b.goldAccent;
+      tc.globalAlpha = 0.55;
+      tc.lineWidth = g.epoch.crystalAura ? 2.2 : 1.5;
+      for (let s = 0; s < g.epoch.goldenStrands; s++) {
+        tc.beginPath();
+        for (let i = 0; i <= 18; i++) {
+          const u = i / 18;
+          const pt = evalCubic(g.start, g.cp1, g.cp2, g.end, u);
+          const wv = Math.sin(u * Math.PI * 5 + s * 2.1) * (3 + s * 1.8);
+          if (i === 0) tc.moveTo(pt.x + wv, pt.y);
+          else tc.lineTo(pt.x + wv, pt.y);
+        }
+        tc.stroke();
+      }
+      tc.restore();
+    }
+
+    // Fine glowing twig forks & leaf petals along each branch
+    const twigRand = mulberry32(g.branch.positionSeed + 911);
+    const twigCount = isSub ? 5 : 8;
+    for (let i = 0; i < twigCount; i++) {
+      const u = 0.32 + (i / Math.max(1, twigCount - 1)) * 0.66;
+      const pt = evalCubic(g.start, g.cp1, g.cp2, g.end, u);
+      const ptNext = evalCubic(g.start, g.cp1, g.cp2, g.end, Math.min(1, u + 0.04));
+      const baseAng = Math.atan2(ptNext.y - pt.y, ptNext.x - pt.x);
+      const side = i % 2 === 0 ? 1 : -1;
+      const tAng = baseAng + side * (0.48 + twigRand() * 0.35);
+      const tLen = (isSub ? 38 : 66) + twigRand() * (isSub ? 24 : 38);
+      const tip = { x: pt.x + Math.cos(tAng) * tLen, y: pt.y + Math.sin(tAng) * tLen };
+      const mid = {
+        x: pt.x + Math.cos(tAng - side * 0.14) * tLen * 0.55,
+        y: pt.y + Math.sin(tAng - side * 0.14) * tLen * 0.55,
+      };
+
+      drawLuminousBranch(tc, pt, mid, mid, tip, isSub ? 3.2 : 4.8, 1.1, col, col, alpha * 0.85);
+
+      // Tip leaf + pair of side leaves
+      drawGlowingLeaf(tc, tip.x, tip.y, tAng, 20 + twigRand() * 12, col, alpha);
+      const sidePt = evalCubic(pt, mid, mid, tip, 0.58);
+      drawGlowingLeaf(
+        tc,
+        sidePt.x,
+        sidePt.y,
+        tAng + side * 0.55,
+        15 + twigRand() * 9,
+        col,
+        alpha * 0.9,
+      );
+      if (!isSub) {
+        drawGlowingLeaf(
+          tc,
+          sidePt.x,
+          sidePt.y,
+          tAng - side * 0.55,
+          14 + twigRand() * 8,
+          col,
+          alpha * 0.85,
+        );
+      }
+    }
+
+    // Crown tip leaf cluster
+    const endPrev = evalCubic(g.start, g.cp1, g.cp2, g.end, 0.94);
+    const tipAng = Math.atan2(g.end.y - endPrev.y, g.end.x - endPrev.x);
+    drawGlowingLeaf(tc, g.end.x, g.end.y, tipAng, isSub ? 26 : 32, col, alpha);
+    drawGlowingLeaf(tc, g.end.x, g.end.y, tipAng - 0.65, isSub ? 19 : 24, col, alpha * 0.9);
+    drawGlowingLeaf(tc, g.end.x, g.end.y, tipAng + 0.65, isSub ? 19 : 24, col, alpha * 0.9);
+  }
+
+  return {
+    key: cacheKey,
+    canvas,
+    geometries,
+    geometryById,
+  };
+}

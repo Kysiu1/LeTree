@@ -1,0 +1,21 @@
+:root {
+  --bg-deep: #0b081c;
+  --glass-bg: rgba(24, 20, 48, 0.62);
+  --glass-bg-strong: rgba(18, 15, 38, 0.84);
+  --panel-card: rgba(255, 255, 255, 0.05);
+  --panel-card-hover: rgba(255, 255, 255, 0.09);
+  --border: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(196, 181, 253, 0.36);
+  --text: #f5f3ff;
+  --text-muted: #a6a0c6;
+  --accent: #a78bfa;
+  --accent-alt: #5eead4;
+  --accent-dark: #100b26;
+  --gold: #fbbf24;
+  --epoch: #7dd3fc;
+  --dormant: #c084fc;
+  --danger: #fb7185;
+  --radius: 16px;
+  --panel-w: 390px;
+  --topnav-h: 58px;
+}
